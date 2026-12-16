@@ -232,6 +232,89 @@ test("hand sorts by rank or by suit", function()
   for i = 2, #b.hand do assert(b.hand[i - 1].rank >= b.hand[i].rank, "rank order") end
 end)
 
+-- ♠ Graveyard Shift enemies ----------------------------------------------------
+local function play_cards(b, list, target)
+  for _, c in ipairs(list) do table.insert(b.hand, c); b.selected[c.uid] = true end
+  b.target = target or 1
+  b:play()
+end
+
+test("shovelhead buries your best card and gives it back when it dies", function()
+  local run = Run.new(31)
+  local b = Battle.new(run, { { id = "shovelhead" } })
+  local e = b.enemies[1]
+  local buried = e.data.buried
+  assert(buried, "a card was buried")
+  for _, c in ipairs(b.hand) do assert(c ~= buried, "buried card left the hand"); assert(c.rank <= buried.rank) end
+  e.hp = 1
+  local n = #b.hand
+  play_cards(b, hand("2C"))
+  eq(b.state, "won")
+  local back = false
+  for _, c in ipairs(b.hand) do if c == buried then back = true end end
+  assert(back, "buried card is back in hand")
+end)
+
+test("tombstone effigy echoes part of your last hand", function()
+  local run = Run.new(32)
+  local b = Battle.new(run, { { id = "tombstone_effigy" } })
+  local e = b.enemies[1]
+  e.move_i = 2; b:plan_intent(e) -- next move: Echo
+  e.hp = 999
+  local hp = run.player.hp
+  play_cards(b, hand("10S 10H"))     -- pair: 20 x mult
+  local dmg = b.last_score.damage
+  eq(run.player.hp, hp - math.max(3, math.floor(dmg * 0.4)), "echo = 40% of the last hand")
+end)
+
+test("doomsday clock counts down on turns and discards, then strikes", function()
+  local run = Run.new(33)
+  local b = Battle.new(run, { { id = "doomsday_clock" } })
+  local e = b.enemies[1]
+  eq(e.data.count, 6, "starts at 6")
+  for i = 1, 3 do b.selected[b.hand[i].uid] = true end
+  b:discard()
+  eq(e.data.count, 3, "three discarded cards")
+  for i = 1, 3 do b.selected[b.hand[i].uid] = true end
+  b:discard()
+  eq(e.data.count, 0); eq(e.intent.name, "Midnight")
+  e.hp = 999
+  local hp = run.player.hp
+  play_cards(b, hand("2C"))
+  eq(run.player.hp, hp - 24, "midnight hits for 24")
+  eq(e.intent.name, nil, "back to ticking")
+end)
+
+test("tomb grub splits after a weak killing blow, not a strong one", function()
+  local run = Run.new(34)
+  local b = Battle.new(run, { { id = "tomb_grub" } })
+  b.enemies[1].hp = 2
+  play_cards(b, hand("2C"))
+  eq(#b:living(), 2, "split into two grublets")
+  eq(b:living()[1].hp, 14); eq(b.state, "player")
+  local b2 = Battle.new(Run.new(35), { { id = "tomb_grub" } })
+  play_cards(b2, hand("AS AH AD AC"))
+  eq(b2.state, "won", "a big hand kills it outright")
+end)
+
+test("coffin ace gets block from spades in your hand", function()
+  local run = Run.new(36)
+  local b = Battle.new(run, { { id = "coffin_ace" } })
+  local spades = 0
+  for _, c in ipairs(b.hand) do if c.suit == "spades" then spades = spades + 1 end end
+  eq(b.enemies[1].block, 4 * spades)
+end)
+
+test("lost soul takes half damage while faded", function()
+  local run = Run.new(37)
+  local b = Battle.new(run, { { id = "lost_soul" } })
+  local e = b.enemies[1]
+  e.data.faded = true; e.hp = 999
+  local ctx = b:score(hand("10S 10H"))
+  play_cards(b, hand("10S 10H"))
+  eq(999 - e.hp, math.floor(ctx.damage / 2))
+end)
+
 return function()
   local failed = 0
   for _, t in ipairs(tests) do

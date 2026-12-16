@@ -16,14 +16,7 @@ function Battle.new(run, foes, opts)
   self.run, self.player = run, run.player
   self.is_boss = opts.boss or false
   self.enemies = {}
-  for _, f in ipairs(foes) do
-    local def = registry.get("enemies", f.id)
-    table.insert(self.enemies, {
-      def = def, name = def.name, hp = f.hp or def.hp, max_hp = def.hp,
-      block = 0, poison = 0, poison_turns = 0, strength = 0,
-      move_i = 1, flash = 0, acting = 0,
-    })
-  end
+  for _, f in ipairs(foes) do self:new_enemy(f.id, f.hp) end
   self.draw_pile = util.shuffle(util.copy(run.deck), run.rng:int_fn())
   self.discard_pile, self.hand, self.selected = {}, {}, {}
   self.discards_left = self.player.discards
@@ -44,6 +37,7 @@ function Battle.new(run, foes, opts)
   else
     self:draw_to_full()
   end
+  self:hooks("on_battle_start")
   if self.opening == "ambush" then
     -- Ambushed: the enemies get a free turn before yours.
     self:say("Ambushed!")
@@ -51,7 +45,74 @@ function Battle.new(run, foes, opts)
     self.turn = 1
   end
   registry.emit("battle_start", self)
+  self:hooks("on_turn_start")
   return self
+end
+
+-- Enemy abilities ------------------------------------------------------------
+-- Enemy definitions can have hook functions, each called as fn(battle, enemy, ...):
+--   on_battle_start, on_turn_start (after you draw), on_hand_played(ctx),
+--   on_discard(cards), on_death(ctx), modify_damage(amount, ctx) -> amount.
+-- Moves can be { type = "special", run = fn(battle, e), label = fn(battle, e) -> text }.
+
+function Battle:new_enemy(id, hp, extra)
+  local def = registry.get("enemies", id)
+  local e = {
+    def = def, name = def.name, hp = hp or def.hp, max_hp = def.hp,
+    block = 0, poison = 0, poison_turns = 0, strength = 0,
+    move_i = 1, flash = 0, acting = 0, data = {},
+  }
+  for k, v in pairs(extra or {}) do e[k] = v end
+  table.insert(self.enemies, e)
+  if self.turn then self:plan_intent(e) end
+  return e
+end
+
+-- Adds an enemy mid-battle (e.g. something splitting in two).
+function Battle:add_enemy(id, hp, extra)
+  local e = self:new_enemy(id, hp, extra)
+  e.flash = 0.3
+  return e
+end
+
+function Battle:hook(e, name, ...)
+  local fn = e.def[name]
+  if fn then return fn(self, e, ...) end
+end
+
+function Battle:hooks(name, ...)
+  for _, e in ipairs(self:living()) do self:hook(e, name, ...) end
+end
+
+function Battle:hurt_player(amount, source)
+  amount = math.max(0, math.floor(amount))
+  self.player.hp = math.max(0, self.player.hp - amount)
+  if source then self:say(("%s hits you for %d"):format(source.name, amount)) end
+end
+
+-- Runs on_death once for every enemy that just reached 0 HP.
+function Battle:resolve_deaths(ctx)
+  local i = 1
+  while i <= #self.enemies do
+    local e = self.enemies[i]
+    if e.hp <= 0 and not e.dead then
+      e.dead = true
+      self:say(e.name .. " is defeated")
+      self:hook(e, "on_death", ctx)
+    end
+    i = i + 1
+  end
+end
+
+-- What the enemy will do next turn, for the UI: text and colour name.
+function Battle:intent_text(e)
+  local m = e.intent
+  if m.type == "attack" then
+    return ("Attack %d%s"):format(m.amount + e.strength, (m.times or 1) > 1 and (" x" .. m.times) or ""), "bad"
+  elseif m.type == "block" then return ("Block %d"):format(m.amount), "accent2"
+  elseif m.type == "buff" then return ("+%d strength"):format(m.amount), "gold"
+  elseif m.type == "special" then return m.label and m.label(self, e) or (m.name or "???"), m.color or "accent" end
+  return m.type, "text"
 end
 
 function Battle:say(msg)
@@ -114,7 +175,7 @@ end
 
 function Battle:living()
   local out = {}
-  for _, e in ipairs(self.enemies) do if e.hp > 0 then table.insert(out, e) end end
+  for _, e in ipairs(self.enemies) do if e.hp > 0 and not e.dead then table.insert(out, e) end end
   return out
 end
 
@@ -146,7 +207,8 @@ function Battle:score(list)
   return ctx
 end
 
-function Battle:damage_enemy(e, amount)
+function Battle:damage_enemy(e, amount, ctx)
+  amount = self:hook(e, "modify_damage", amount, ctx) or amount
   local blocked = math.min(e.block, amount)
   e.block = e.block - blocked
   e.hp = math.max(0, e.hp - (amount - blocked))
@@ -161,7 +223,8 @@ function Battle:play()
   self:fix_target()
   local target = self.enemies[self.target]
   local ctx = self:score(list)
-  local dealt = self:damage_enemy(target, ctx.damage)
+  local dealt = self:damage_enemy(target, ctx.damage, ctx)
+  ctx.target, ctx.dealt = target, dealt
   self:say(("%s: %s x %s = %d damage to %s"):format(
     ctx.hand.name, util.num(ctx.base), util.num(ctx.mult), dealt, target.name))
   if ctx.poison > 0 then
@@ -187,6 +250,8 @@ function Battle:play()
   end
   self.selected = {}
   self.last_score = ctx
+  self:resolve_deaths(ctx)
+  self:hooks("on_hand_played", ctx)
   if self:check_end() then return end
   self:enemy_turn()
 end
@@ -201,6 +266,7 @@ function Battle:discard()
   end
   self.selected = {}
   self.discards_left = self.discards_left - 1
+  self:hooks("on_discard", list)
   self:draw_to_full()
 end
 
@@ -221,6 +287,7 @@ function Battle:enemy_turn()
       if e.poison_turns == 0 then e.poison = 0 end
     end
   end
+  self:resolve_deaths()
   if self:check_end() then return end
   for _, e in ipairs(self.enemies) do
     if e.hp > 0 then
@@ -238,6 +305,8 @@ function Battle:enemy_turn()
       elseif m.type == "buff" then
         e.strength = e.strength + m.amount
         self:say(("%s gains %d strength"):format(e.name, m.amount))
+      elseif m.type == "special" then
+        m.run(self, e)
       end
       self:plan_intent(e)
     end
@@ -246,6 +315,7 @@ function Battle:enemy_turn()
   self.turn = self.turn + 1
   self:draw_to_full()
   registry.emit("turn_start", self)
+  self:hooks("on_turn_start")
 end
 
 function Battle:check_end()

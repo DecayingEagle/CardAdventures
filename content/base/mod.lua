@@ -123,6 +123,9 @@ return {
       sprite = "assets/sprites/enemies/card_shark.png",
       moves = { { type = "block", amount = 8 }, { type = "attack", amount = 9 }, { type = "buff", amount = 2 } } }
 
+    -- ♠ Spades floors: The Graveyard Shift.
+    love.filesystem.load(api.mod_dir .. "/enemies_spades.lua")()(api)
+
     -- Rooms --------------------------------------------------------------
     api.add_rooms_from("rooms")
   end,

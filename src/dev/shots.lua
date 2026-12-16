@@ -32,6 +32,16 @@ setups = {
     local View = require("src.scenes.deck_view")
     scenes.push(View.new(game.run, b))
   end,
+  spades_room = function(game) game.enter_room("debug_spades") end,
+  spades_room2 = function(game) game.enter_room("debug_spades2") end,
+  spades = function(game)
+    game.enter_room("debug_spades")
+    game.start_battle({ { id = "shovelhead" }, { id = "tombstone_effigy" }, { id = "doomsday_clock" } }, {})
+  end,
+  spades2 = function(game)
+    game.enter_room("debug_spades2")
+    game.start_battle({ { id = "tomb_grub" }, { id = "coffin_ace" }, { id = "lost_soul" } }, {})
+  end,
   reward = function(game) game.enter_room("debug_single"); game.show_reward(12) end,
   debug = function(game)
     local Menu = require("src.scenes.debug_menu")

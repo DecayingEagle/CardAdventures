@@ -34,6 +34,15 @@ FLOOR, FLOOR_2, FLOOR_P = (42, 33, 51), (49, 38, 60), (58, 45, 70)
 WALL, WALL_L, WALL_D, MORTAR = (64, 47, 84), (88, 66, 112), (50, 36, 66), (36, 26, 48)
 
 
+# Spades floors ("The Graveyard Shift") palette.
+BONE, BONE_D, BONE_L = (236, 230, 222), (190, 178, 190), (255, 252, 246)
+GRAVE, GRAVE_L, GRAVE_D = (96, 78, 124), (128, 108, 160), (66, 52, 90)
+MOSS, MOSS_D = (128, 172, 118), (86, 128, 92)
+GLOW = (255, 120, 190)
+STEEL, STEEL_L, STEEL_D = (168, 170, 196), (210, 212, 230), (116, 116, 148)
+DIRT, DIRT_D = (98, 70, 80), (72, 50, 62)
+
+
 def save(img, name):
     path = os.path.join(ROOT, name)
     os.makedirs(os.path.dirname(path), exist_ok=True)
@@ -183,6 +192,146 @@ def lucky_chip_frame(f):
         c.ellipse(12, 13, 3, 3, WHITE)
         c.rect(12, 12, 2, 2, EYE)
     return c
+
+
+def glow_eyes(c, x1, x2, y, h=2):
+    for x in (x1, x2):
+        c.rect(x, y, 2, h, GLOW)
+        c.px(x, y, WHITE)
+
+
+def lost_soul_frame(f):
+    """A ghostly card drifting out of its grave."""
+    c = Canvas(24, 24)
+    bob = (0, -1, -2, -1)[f]
+    c.round_rect(5, 2 + bob, 14, 14, 2, BONE)
+    # Wavy ghost tail instead of legs.
+    for x in range(5, 19):
+        wave = 1 if (x + f) % 4 < 2 else 0
+        c.rect(x, 16 + bob, 1, 3 + wave + (1 if x in (8, 9, 14, 15) else 0), BONE)
+    c.outline()
+    c.shade(BONE, BONE_L, BONE_D)
+    glow_eyes(c, 8, 14, 7 + bob, 3)
+    c.px(11, 13 + bob, EYE); c.px(12, 13 + bob, EYE)  # little "o" mouth
+    c.stamp_grid(SUIT_SMALL["spades"], 10, 2 + bob, {"X": GRAVE})
+    return c
+
+
+def shovelhead_frame(f):
+    """A gravedigger whose head is a spade-shaped shovel blade."""
+    c = Canvas(24, 24)
+    bob = (0, 0, 1, 1)[f]
+    sway = (0, 1, 0, -1)[f]
+    # Cloak.
+    c.poly([(7, 11 + bob), (17, 11 + bob), (20 + sway, 23), (4 + sway, 23)], GRAVE)
+    # Spade blade head.
+    c.poly([(12, 0 + bob), (19, 7 + bob), (16, 11 + bob), (8, 11 + bob), (5, 7 + bob)], STEEL)
+    c.rect(11, 11 + bob, 2, 2, DIRT)  # neck = shovel shaft
+    c.outline()
+    c.shade(STEEL, STEEL_L, STEEL_D)
+    c.shade(GRAVE, GRAVE_L, GRAVE_D)
+    glow_eyes(c, 9, 13, 6 + bob)
+    for x in range(5, 20, 3):  # moss on the hem
+        c.px(x + sway, 22, MOSS); c.px(x + 1 + sway, 22, MOSS_D)
+    c.rect(4 + sway, 15 + bob, 2, 2, BONE)  # hands
+    c.rect(18 + sway, 15 + bob, 2, 2, BONE)
+    return c
+
+
+def shovelhead_burrow_frame(f):
+    c = Canvas(24, 24)
+    c.ellipse(12, 20, 9, 4, DIRT)
+    c.poly([(12, 11 + f), (16, 15 + f), (8, 15 + f)], STEEL)  # blade tip poking out
+    c.outline()
+    c.shade(DIRT, None, DIRT_D)
+    for (x, y) in ((6, 19), (15, 18), (18, 20), (9, 21)):
+        c.px(x, y, DIRT_D)
+    return c
+
+
+def tombstone_frame(f):
+    """A card-shaped headstone with glowing eyes in the engraving."""
+    c = Canvas(24, 24)
+    c.round_rect(5, 3, 14, 19, 5, GRAVE_L)
+    c.rect(3, 20, 18, 3, GRAVE)
+    c.outline()
+    c.shade(GRAVE_L, BONE_D, GRAVE)
+    c.stamp_grid(SUIT_SMALL["spades"], 10, 6, {"X": GRAVE_D})
+    glow = GLOW if f in (1, 2) else (200, 90, 150)
+    c.rect(8, 13, 2, 2, glow); c.rect(14, 13, 2, 2, glow)
+    c.line(9, 17, 14, 17, GRAVE_D)
+    for x in range(3, 21, 2):
+        c.px(x, 20, MOSS)
+    c.px(4, 19, MOSS); c.px(19, 19, MOSS_D)
+    if f in (1, 2):  # a wisp rising
+        c.px(18, 4 - f, BONE_L); c.px(19, 3 - f, BONE_D)
+    return c
+
+
+def doomsday_clock_frame(f):
+    """A funeral pocket watch; its spade-tipped hand sweeps round."""
+    c = Canvas(24, 24)
+    c.ellipse(12, 3, 3, 2.5, STEEL)  # winding crown
+    c.ellipse(12, 13, 9.5, 9.5, GRAVE)
+    c.ellipse(12, 13, 7.5, 7.5, BONE)
+    c.rect(8, 22, 2, 2, GRAVE_D); c.rect(14, 22, 2, 2, GRAVE_D)  # feet
+    c.outline()
+    c.shade(GRAVE, GRAVE_L, GRAVE_D)
+    for (x, y) in ((12, 6), (19, 13), (12, 20), (5, 13)):
+        c.px(x, y, GRAVE_D)
+    # Angry brows and glowing eyes.
+    c.line(7, 8, 10, 9, EYE); c.line(17, 8, 14, 9, EYE)
+    c.rect(8, 10, 2, 2, GLOW); c.rect(14, 10, 2, 2, GLOW)
+    # Sweeping hand.
+    end = ((12, 14), (16, 15), (12, 18), (8, 15))[f]
+    c.line(12, 14, end[0], end[1], EYE)
+    c.px(12, 14, GLOW)
+    return c
+
+
+def tomb_grub_frame(f):
+    """A pale grave grub chewing through an old card."""
+    c = Canvas(24, 24)
+    for i in range(6):
+        x = 4 + i * 3
+        y = 16 + ((i + f) % 2)
+        c.ellipse(x, y, 3, 3.5 - i * 0.2, BONE)
+    c.ellipse(20, 14, 3.5, 3.5, BONE)  # head
+    c.outline()
+    c.shade(BONE, BONE_L, BONE_D)
+    for i in range(1, 6):
+        c.line(4 + i * 3 - 1, 14 + ((i + f) % 2), 4 + i * 3 - 1, 18 + ((i + f) % 2), GRAVE_L)
+    c.px(21, 13, GLOW); c.px(22, 15, EYE)
+    # Card scrap on its back.
+    c.rect(7, 9 + (f % 2), 6, 5, BONE_L)
+    c.px(9, 11 + (f % 2), GRAVE); c.px(10, 11 + (f % 2), GRAVE)
+    c.line(7, 9 + (f % 2), 12, 9 + (f % 2), BONE_D)
+    return c
+
+
+def coffin_ace_frame(f):
+    """The Ace of Spades in its coffin, peeking out."""
+    c = Canvas(24, 24)
+    pts = [(8, 1), (16, 1), (19, 7), (16, 23), (8, 23), (5, 7)]
+    c.poly(pts, GRAVE_D)
+    c.outline()
+    c.poly([(9, 3), (15, 3), (17, 7), (15, 21), (9, 21), (7, 7)], GRAVE)
+    c.shade(GRAVE, GRAVE_L, GRAVE_D)
+    c.stamp_grid(GLYPHS["A"], 9, 5, {"X": BONE})
+    c.stamp_grid(SUIT_SMALL["spades"], 11, 12, {"X": BONE})
+    if f in (1, 2):  # lid slides open; eyes peek out of the dark
+        c.rect(5, 9, 3, 6, (20, 12, 26))
+        c.px(6, 11, GLOW); c.px(6, 12, GLOW)
+        c.px(7, 10, BONE_D)
+    return c
+
+
+def make_enemies_spades():
+    for name, fn in (("lost_soul", lost_soul_frame), ("shovelhead", shovelhead_frame),
+                     ("tombstone_effigy", tombstone_frame), ("doomsday_clock", doomsday_clock_frame),
+                     ("tomb_grub", tomb_grub_frame), ("coffin_ace", coffin_ace_frame)):
+        save(sheet([fn(i) for i in range(4)]), "enemies/spades/%s.png" % name)
+    save(sheet([shovelhead_burrow_frame(i) for i in range(2)]), "enemies/spades/shovelhead_burrow.png")
 
 
 def make_enemies():
@@ -384,5 +533,6 @@ def make_cards():
 if __name__ == "__main__":
     make_player()
     make_enemies()
+    make_enemies_spades()
     make_tiles()
     make_cards()

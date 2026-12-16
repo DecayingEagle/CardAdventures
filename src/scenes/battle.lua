@@ -35,8 +35,8 @@ end
 
 function Scene:enemy_rect(i)
   local n = #self.battle.enemies
-  local w = P(110)
-  local gap = P(20)
+  local gap = P(n > 4 and 8 or 20)
+  local w = math.min(P(110), math.floor((screen.w - P(16) - (n - 1) * gap) / n))
   local total = n * w + (n - 1) * gap
   local x = (screen.w - total) / 2 + (i - 1) * (w + gap)
   return x, P(40), w, P(120)
@@ -106,7 +106,7 @@ function Scene:watch_hp()
   end
   for i, e in ipairs(b.enemies) do
     local x, y, w = self:enemy_rect(i)
-    pop(self.seen_hp[i], e.hp, x + w / 2, y + P(30))
+    pop(self.seen_hp[i] or e.hp, e.hp, x + w / 2, y + P(30))
     self.seen_hp[i] = e.hp
   end
   if b.player.hp < self.seen_hp.player then self.shake = 0.25 end
@@ -186,14 +186,6 @@ end
 
 -- Drawing ------------------------------------------------------------------
 
-local function intent_text(m, e)
-  if m.type == "attack" then
-    return ("Attack %d%s"):format(m.amount + e.strength, (m.times or 1) > 1 and (" x" .. m.times) or ""), "bad"
-  elseif m.type == "block" then return ("Block %d"):format(m.amount), "accent2"
-  elseif m.type == "buff" then return ("+%d strength"):format(m.amount), "gold" end
-  return m.type, "text"
-end
-
 function Scene:draw()
   local b = self.battle
   ui.color("bg", 0.94)
@@ -219,7 +211,7 @@ function Scene:draw()
       lg.polygon("fill", x + w / 2 - P(5), y - P(8), x + w / 2 + P(5), y - P(8), x + w / 2, y - P(2))
     end
     if alive then
-      local it, col = intent_text(e.intent, e)
+      local it, col = b:intent_text(e)
       ui.text(it, x, y + P(4), "med", col, "center", w)
       local shake = e.flash > 0 and math.sin(self.t * 80) * P(2) or 0
       local lunge = e.acting > 0 and math.sin(e.acting / 0.4 * math.pi) * P(10) or 0
@@ -232,6 +224,8 @@ function Scene:draw()
       if e.block > 0 then table.insert(status, "Block " .. e.block) end
       if e.poison_turns > 0 then table.insert(status, ("Poison %d (%d)"):format(e.poison, e.poison_turns)) end
       if e.strength > 0 then table.insert(status, "Str " .. e.strength) end
+      local extra = e.def.status and e.def.status(b, e)
+      if extra then table.insert(status, extra) end
       ui.text(table.concat(status, "  "), x, y + P(105), "small", "accent2", "center", w)
     else
       ui.text("defeated", x, y + P(48), "med", "dim", "center", w)

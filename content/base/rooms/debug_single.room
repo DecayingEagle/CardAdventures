@@ -1,9 +1,10 @@
 name: Debug: one enemy
 type: normal
-enemies: loose_card
+enemies: lost_soul
 south: debug_hub
+north: debug_spades
 ---
-###############
+#######D#######
 #.............#
 #......E......#
 #.............#

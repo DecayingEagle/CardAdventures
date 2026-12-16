@@ -141,7 +141,7 @@ function Room:update(dt)
       local mv = registry.movements[e.def.movement or "chase"] or registry.movements.chase
       mv.update(e, dt, ctx)
       local ddx, ddy = e.x - self.player.x, e.y - self.player.y
-      if ddx * ddx + ddy * ddy < (e.r + self.player.r) ^ 2 then
+      if not e.hidden and ddx * ddx + ddy * ddy < (e.r + self.player.r) ^ 2 then
         self:begin_battle({ ambush = true })
         return
       end
@@ -154,7 +154,7 @@ function Room:update(dt)
     p.x, p.y, p.spin = p.x + p.vx * dt, p.y + p.vy * dt, p.spin + dt * 20
     local hit = false
     for _, e in ipairs(self:living()) do
-      if (e.x - p.x) ^ 2 + (e.y - p.y) ^ 2 < e.r ^ 2 then
+      if not e.hidden and (e.x - p.x) ^ 2 + (e.y - p.y) ^ 2 < e.r ^ 2 then
         e.hp = math.max(0, e.hp - self.run.player.throw_damage)
         e.flash = 0.25
         self:burst(e.x, e.y, e.def.color)
@@ -336,7 +336,8 @@ function Room:draw()
   for _, e in ipairs(self:living()) do
     ui.color({ 0, 0, 0 }, 0.3)
     lg.ellipse("fill", math.floor(e.x), math.floor(e.y + e.r - 1), e.r * 0.9, 3)
-    ui.enemy(e.def, e.x, e.y + e.r + 1, 1, e.t, e.flash)
+    -- Movements can swap the look (e.look = { sprite = ... }), e.g. while burrowed.
+    ui.enemy(e.look or e.def, e.x, e.y + e.r + 1, 1, e.t * (e.anim_speed or 1), e.flash)
     if e.hp < e.def.hp then
       ui.bar(e.x - e.r, e.y - e.r - 18, e.r * 2, 3, e.hp, e.def.hp, "bad")
     end
