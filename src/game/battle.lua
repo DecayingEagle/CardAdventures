@@ -5,6 +5,7 @@ local registry = require("src.core.registry")
 local cards = require("src.game.cards")
 local hands = require("src.game.hands")
 local util = require("src.core.util")
+local items = require("src.game.items")
 
 local Battle = {}
 Battle.__index = Battle
@@ -38,6 +39,7 @@ function Battle.new(run, foes, opts)
     self:draw_to_full()
   end
   self:hooks("on_battle_start")
+  items.emit(run, "on_battle_start", self)
   if self.opening == "ambush" then
     -- Ambushed: the enemies get a free turn before yours.
     self:say("Ambushed!")
@@ -99,6 +101,7 @@ function Battle:resolve_deaths(ctx)
       e.dead = true
       self:say(e.name .. " is defeated")
       self:hook(e, "on_death", ctx)
+      items.emit(self.run, "on_enemy_death", self, e)
     end
     i = i + 1
   end
@@ -202,6 +205,8 @@ function Battle:score(list)
     local ed = card.edition and registry.editions[card.edition]
     if ed and ed.on_score then ed.on_score(ctx, card) end
   end
+  items.emit(self.run, "on_score", ctx)
+  if self.next_mult then ctx.mult = ctx.mult * self.next_mult end
   registry.emit("hand_scored", ctx)
   ctx.damage = math.floor(ctx.base * ctx.mult + 0.5)
   return ctx
@@ -250,8 +255,10 @@ function Battle:play()
   end
   self.selected = {}
   self.last_score = ctx
+  self.next_mult = nil
   self:resolve_deaths(ctx)
   self:hooks("on_hand_played", ctx)
+  items.emit(self.run, "on_hand_played", self, ctx)
   if self:check_end() then return end
   self:enemy_turn()
 end
@@ -268,6 +275,30 @@ function Battle:discard()
   self.discards_left = self.discards_left - 1
   self:hooks("on_discard", list)
   self:draw_to_full()
+end
+
+-- Active item (Q) and consumable cards (E).
+function Battle:use_active()
+  if self.state ~= "player" then return end
+  local ok, msg = items.use_active(self.run, "battle", self)
+  self:say(ok and ("Used " .. msg) or msg)
+  self:resolve_deaths()
+  self:check_end()
+end
+
+function Battle:use_consumable(i)
+  if self.state ~= "player" then return end
+  local ok, msg = items.use_consumable(self.run, i, "battle", self)
+  self:say(ok and ("Used " .. msg) or msg)
+  self:resolve_deaths()
+  self:check_end()
+end
+
+-- Adds a card to your hand for this battle only (not to your deck).
+function Battle:conjure(card)
+  card.conjured = true
+  table.insert(self.hand, card)
+  self:sort_hand()
 end
 
 -- Chooses what an enemy will do next turn (shown to the player as intent).
@@ -290,7 +321,12 @@ function Battle:enemy_turn()
   self:resolve_deaths()
   if self:check_end() then return end
   for _, e in ipairs(self.enemies) do
-    if e.hp > 0 then
+    if e.hp > 0 and e.skip_turn then
+      e.skip_turn = false
+      e.block = 0
+      self:say(e.name .. " is frozen in time")
+      self:plan_intent(e)
+    elseif e.hp > 0 then
       e.block = 0
       local m = e.intent
       e.acting = 0.4 -- for the scene's attack animation
@@ -325,6 +361,7 @@ function Battle:check_end()
   end
   if #self:living() == 0 then
     self.state = "won"
+    items.emit(self.run, "on_battle_won", self)
     registry.emit("battle_won", self)
     return true
   end

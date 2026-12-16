@@ -31,4 +31,12 @@ return {
   reward_edition_chance = 0.35,
   secret_gold = { 10, 25 },
   secret_heal = 8,
+
+  -- Floors, keys and the shop.
+  floor_rooms = 10,        -- normal rooms per floor (plus start/special rooms)
+  start_keys = 1,          -- the treasure room needs one
+  room_key_chance = 0.15,  -- chance a cleared room also drops a key
+  shop_prices = { passive = 20, active = 18, consumable = 8, key = 7, heal = 6, card_pack = 10 },
+  shop_heal = 15,
+  boss_gold = 30,
 }

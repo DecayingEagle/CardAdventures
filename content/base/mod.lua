@@ -125,6 +125,7 @@ return {
 
     -- ♠ Spades floors: The Graveyard Shift.
     love.filesystem.load(api.mod_dir .. "/enemies_spades.lua")()(api)
+    love.filesystem.load(api.mod_dir .. "/items_spades.lua")()(api)
 
     -- Rooms --------------------------------------------------------------
     api.add_rooms_from("rooms")

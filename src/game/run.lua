@@ -16,7 +16,9 @@ function Run.new(seed)
     hp = b.player_hp, max_hp = b.player_hp, gold = b.start_gold,
     hand_size = b.hand_size, max_play = b.max_cards_per_play,
     discards = b.discards_per_battle, throw_damage = b.throw_damage,
+    keys = b.start_keys or 0,
   }
+  self.items, self.consumables, self.active = {}, {}, nil
   self.deck = cards.standard_deck()
   self.cleared = {} -- room id -> true
   return self
