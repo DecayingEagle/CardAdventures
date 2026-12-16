@@ -21,7 +21,7 @@ function Battle.new(run, foes, opts)
     table.insert(self.enemies, {
       def = def, name = def.name, hp = f.hp or def.hp, max_hp = def.hp,
       block = 0, poison = 0, poison_turns = 0, strength = 0,
-      move_i = 1, flash = 0,
+      move_i = 1, flash = 0, acting = 0,
     })
   end
   self.draw_pile = util.shuffle(util.copy(run.deck), run.rng:int_fn())

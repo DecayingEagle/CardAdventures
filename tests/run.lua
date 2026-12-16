@@ -159,6 +159,7 @@ test("battle screen draws right after cards are drawn (no update in between)", f
   game.new_run(9, "debug_single")
   game.start_battle({ { id = "card_shark" } }, {})
   local top = scenes.top()
+  scenes.draw()                                  -- very first frame, before any update
   top:action("select_1"); top:action("confirm") -- play: refills the hand
   scenes.draw()                                  -- draw before any update
   game.new_run()
