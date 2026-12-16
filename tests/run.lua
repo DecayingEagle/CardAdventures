@@ -164,18 +164,31 @@ test("battle screen draws right after cards are drawn (no update in between)", f
   game.new_run()
 end)
 
-test("thrown cards sit out the next battle, then come back", function()
-  local run = Run.new(11)
-  local thrown = run:bench_random_card()
-  assert(thrown, "should be able to throw")
-  local b = Battle.new(run, { { id = "loose_card" } })
-  for _, c in ipairs(b.hand) do assert(c ~= thrown, "benched card was drawn") end
-  for _, c in ipairs(b.draw_pile) do assert(c ~= thrown, "benched card in draw pile") end
-  eq(run:benched_count(), 0, "bench clears once the fight starts")
-  -- Can't throw below the minimum deck size.
-  local n = 0
-  while run:bench_random_card() do n = n + 1 end
-  eq(#run.deck - n, registry.balance.min_cards_for_battle)
+test("upper hand gives extra cards; ambush lets enemies act first", function()
+  local run = Run.new(21)
+  local b = Battle.new(run, { { id = "loose_card" } }, { upper_hand = true })
+  eq(#b.hand, run.player.hand_size + registry.balance.upper_hand_cards, "upper hand size")
+  eq(b.turn, 1)
+  local run2 = Run.new(21)
+  local hp = run2.player.hp
+  local b2 = Battle.new(run2, { { id = "loose_card" } }, { ambush = true })
+  eq(run2.player.hp, hp - 6, "ambush: loose card already hit")
+  eq(b2.turn, 1); eq(#b2.hand, run2.player.hand_size)
+end)
+
+test("a hit with the opening throw starts the battle with the upper hand", function()
+  local scenes = require("src.core.scenes")
+  local game = require("src.game.game")
+  game.new_run(5, "debug_single")
+  local room = scenes.top()
+  local e = room:living()[1]
+  room:throw(e.x, e.y)
+  for _ = 1, 60 do scenes.update(1 / 60); if scenes.top() ~= room then break end end
+  local top = scenes.top()
+  assert(top.battle, "battle should start")
+  eq(top.battle.opening, "upper_hand")
+  eq(top.battle.enemies[1].hp, e.def.hp - game.run.player.throw_damage, "throw damage carried over")
+  game.new_run()
 end)
 
 return function()

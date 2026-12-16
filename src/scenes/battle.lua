@@ -21,6 +21,7 @@ function Scene.new(game, foes, opts, on_done)
   self.battle = Battle.new(game.run, foes, opts)
   self.hand_pos = {} -- uid -> animated {x, y}
   self.end_timer = nil
+  self.banner_t = self.battle.opening and 1.6 or 0
   return self
 end
 
@@ -61,6 +62,7 @@ function Scene:update(dt)
     p.x, p.y = util.lerp(p.x, tx, k), util.lerp(p.y, ty, k)
   end
   for _, e in ipairs(self.battle.enemies) do e.flash = math.max(0, e.flash - dt) end
+  self.banner_t = math.max(0, self.banner_t - dt)
   if self.battle.state ~= "player" then
     self.end_timer = (self.end_timer or 1.0) - dt
     if self.end_timer <= 0 then self:finish(self.battle.state) end
@@ -96,7 +98,7 @@ end
 function Scene:action(name)
   local b = self.battle
   if b.state ~= "player" then return end
-  local n = tonumber(name:match("^select_(%d)$"))
+  local n = tonumber(name:match("^select_(%d+)$"))
   if n then
     if b.hand[n] then b:toggle(b.hand[n]) end
   elseif name == "confirm" or name == "throw" then b:play()
@@ -208,7 +210,18 @@ function Scene:draw()
     ui.tooltip(lines, p.x, p.y - P(4))
   end
 
-  ui.text("1-8 select   Enter play   X discard   Tab target   F3 win   F4 leave", P(8), screen.h - P(12), "small", "dim")
+  ui.text("1-0 select   Enter play   X discard   Tab target   F3 win   F4 leave", P(8), screen.h - P(12), "small", "dim")
+
+  if self.banner_t > 0 and b.state == "player" then
+    local a = math.min(1, self.banner_t / 0.4)
+    local up = b.opening == "upper_hand"
+    ui.color("bg", 0.75 * a)
+    lg.rectangle("fill", 0, P(150), screen.w, P(50))
+    ui.color(up and "accent" or "bad", a)
+    ui.text_mid(up and "Upper Hand!" or "Ambushed!", 0, P(150), screen.w, P(34), "huge", up and "accent" or "bad")
+    ui.text_mid(up and ("You struck first: +%d cards this turn"):format(registry.balance.upper_hand_cards)
+      or "The enemies act first", 0, P(180), screen.w, P(18), "body", "text")
+  end
 
   if b.state ~= "player" then
     ui.color("bg", 0.7)

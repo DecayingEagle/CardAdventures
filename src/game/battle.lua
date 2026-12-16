@@ -24,13 +24,7 @@ function Battle.new(run, foes, opts)
       move_i = 1, flash = 0,
     })
   end
-  -- Cards thrown before this fight sit it out, then return to the deck.
-  local available = {}
-  for _, c in ipairs(run.deck) do
-    if not (run.benched and run.benched[c.uid]) then table.insert(available, c) end
-  end
-  run.benched = {}
-  self.draw_pile = util.shuffle(available, run.rng:int_fn())
+  self.draw_pile = util.shuffle(util.copy(run.deck), run.rng:int_fn())
   self.discard_pile, self.hand, self.selected = {}, {}, {}
   self.discards_left = self.player.discards
   self.target = 1
@@ -39,7 +33,23 @@ function Battle.new(run, foes, opts)
   self.log = {}
   self.last_score = nil
   for _, e in ipairs(self.enemies) do self:plan_intent(e) end
-  self:draw_to_full()
+  self.opening = opts.upper_hand and "upper_hand" or opts.ambush and "ambush" or nil
+  if self.opening == "upper_hand" then
+    -- Upper Hand: extra cards in the first hand only.
+    local base = self.player.hand_size
+    self.player.hand_size = base + (registry.balance.upper_hand_cards or 0)
+    self:draw_to_full()
+    self.player.hand_size = base
+    self:say("Upper Hand! You struck first")
+  else
+    self:draw_to_full()
+  end
+  if self.opening == "ambush" then
+    -- Ambushed: the enemies get a free turn before yours.
+    self:say("Ambushed!")
+    self:enemy_turn()
+    self.turn = 1
+  end
   registry.emit("battle_start", self)
   return self
 end

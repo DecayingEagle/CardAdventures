@@ -19,7 +19,6 @@ function Run.new(seed)
   }
   self.deck = cards.standard_deck()
   self.cleared = {} -- room id -> true
-  self.benched = {} -- card uid -> true: thrown cards that sit out the next battle
   return self
 end
 
@@ -47,23 +46,6 @@ function Run:random_card()
     card.edition = self:random_edition()
   end
   return card
-end
-
--- Picks a random card that isn't benched yet and benches it, or returns
--- nil when too few cards would be left for the next battle.
-function Run:bench_random_card()
-  local free = {}
-  for _, c in ipairs(self.deck) do if not self.benched[c.uid] then table.insert(free, c) end end
-  if #free <= (registry.balance.min_cards_for_battle or 0) then return nil end
-  local card = self.rng:pick(free)
-  self.benched[card.uid] = true
-  return card
-end
-
-function Run:benched_count()
-  local n = 0
-  for _ in pairs(self.benched) do n = n + 1 end
-  return n
 end
 
 function Run:remove_card(uid)

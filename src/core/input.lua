@@ -14,6 +14,7 @@ input.keys = {
   fullscreen = { "f11" }, restart = { "r" }, skip = { "s" },
   select_1 = { "1" }, select_2 = { "2" }, select_3 = { "3" }, select_4 = { "4" },
   select_5 = { "5" }, select_6 = { "6" }, select_7 = { "7" }, select_8 = { "8" },
+  select_9 = { "9" }, select_10 = { "0" },
 }
 
 -- Controller bindings (LÖVE gamepad button names). Full controller play

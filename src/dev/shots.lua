@@ -20,6 +20,10 @@ local setups = {
     local b = scenes.top().battle
     for i = 1, 2 do b:toggle(b.hand[i]) end
   end,
+  upper_hand = function(game)
+    game.enter_room("debug_group")
+    game.start_battle({ { id = "loose_card" }, { id = "paper_cut" } }, { upper_hand = true })
+  end,
   reward = function(game) game.enter_room("debug_single"); game.show_reward(12) end,
   debug = function(game)
     local Menu = require("src.scenes.debug_menu")
@@ -34,7 +38,7 @@ end
 
 function shots.update(dt)
   state.t = state.t + dt
-  if state.t > 0.6 and not state.done then
+  if state.t > 0.4 and not state.done then
     state.done = true
     love.graphics.captureScreenshot(function(img)
       local f = assert(io.open(state.out, "wb"))

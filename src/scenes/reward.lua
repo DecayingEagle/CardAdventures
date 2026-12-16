@@ -54,7 +54,7 @@ function Reward:mousepressed(x, y, button)
 end
 
 function Reward:action(name)
-  local n = tonumber(name:match("^select_(%d)$"))
+  local n = tonumber(name:match("^select_(%d+)$"))
   if n and self.choices[n] then self:pick(self.choices[n])
   elseif name == "cancel" or name == "skip" then self:pick(nil) end
 end

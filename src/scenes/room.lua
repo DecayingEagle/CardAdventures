@@ -7,7 +7,6 @@ local scenes = require("src.core.scenes")
 local util = require("src.core.util")
 local ui = require("src.ui.draw")
 local input = require("src.core.input")
-local cards = require("src.game.cards")
 
 local P = screen.px
 local lg = love.graphics
@@ -44,6 +43,7 @@ function Room.new(game, id, from_dir)
   self.ox = math.floor((screen.w - self.def.w * self.T) / 2)
   self.oy = P(8)
   self.time, self.wake = 0, 0.8
+  self.throws = registry.balance.throws_per_room
   self.projectiles, self.particles = {}, {}
   self.throw_cooldown = 0
   self.message, self.message_t = nil, 0
@@ -140,7 +140,7 @@ function Room:update(dt)
       mv.update(e, dt, ctx)
       local ddx, ddy = e.x - self.player.x, e.y - self.player.y
       if ddx * ddx + ddy * ddy < (e.r + self.player.r) ^ 2 then
-        self:begin_battle()
+        self:begin_battle({ ambush = true })
         return
       end
     end
@@ -157,6 +157,7 @@ function Room:update(dt)
         e.flash = 0.25
         self:burst(e.x, e.y, e.def.color)
         self:say(("Card hits %s for %d"):format(e.def.name, self.run.player.throw_damage))
+        if not self.state.cleared then self.upper_hand = true end
         hit = true
         break
       end
@@ -171,7 +172,14 @@ function Room:update(dt)
     end
     if hit then table.remove(self.projectiles, i) end
   end
-  if not self.state.cleared and #self:living() == 0 then self:clear(true) end
+  if not self.state.cleared and #self:living() == 0 then
+    self:clear(true)
+  elseif self.upper_hand then
+    -- A hit with the opening throw starts the fight on your terms.
+    self.upper_hand = false
+    self:begin_battle({ upper_hand = true })
+    return
+  end
 
   for i = #self.particles, 1, -1 do
     local q = self.particles[i]
@@ -202,26 +210,26 @@ function Room:break_secret(tx, ty)
   registry.emit("secret_found", self, tx, ty)
 end
 
--- Before a room is cleared, each throw uses a random card from your deck,
--- which then sits out the next battle. After clearing, throws are free
--- (for breaking secret rocks).
+-- Before a room is cleared you get one opening throw: a hit starts the
+-- fight with the Upper Hand. After clearing, throws are free (for secrets).
 function Room:throw(tx, ty)
   if self.throw_cooldown > 0 then return end
-  local card
   if not self.state.cleared then
-    card = self.run:bench_random_card()
-    if not card then
-      self.throw_cooldown = 0.6
-      self:say("Too few cards left to throw - touch an enemy to fight")
+    if self.throws <= 0 then
+      self.throw_cooldown = 0.5
+      self:say("Throw used - walk into an enemy to fight")
       return
     end
+    self.throws = self.throws - 1
+  elseif self.throw_cooldown > 0 then
+    return
   end
   self.throw_cooldown = 0.35
   local dx, dy = tx - self.player.x, ty - self.player.y
   local len = math.sqrt(dx * dx + dy * dy)
   if len < 1 then return end
   local s = P(320)
-  table.insert(self.projectiles, { x = self.player.x, y = self.player.y, vx = dx / len * s, vy = dy / len * s, spin = 0, card = card })
+  table.insert(self.projectiles, { x = self.player.x, y = self.player.y, vx = dx / len * s, vy = dy / len * s, spin = 0 })
 end
 
 function Room:clear(reward)
@@ -233,10 +241,13 @@ function Room:clear(reward)
   end
 end
 
-function Room:begin_battle()
+function Room:begin_battle(opts)
+  self.projectiles = {}
   local foes = {}
   for _, e in ipairs(self:living()) do table.insert(foes, { id = e.id, hp = e.hp, room_enemy = e }) end
-  self.game.start_battle(foes, { boss = self.def.type == "boss" }, function(result, battle)
+  opts = opts or {}
+  opts.boss = self.def.type == "boss"
+  self.game.start_battle(foes, opts, function(result, battle)
     if result == "won" then
       for _, e in ipairs(self.state.enemies) do e.hp = 0 end
       self:clear(true)
@@ -363,13 +374,8 @@ function Room:draw()
     lg.rotate(math.floor(q.spin) * math.pi / 4)
     ui.color("card")
     lg.rectangle("fill", -P(4), -P(6), P(8), P(12), P(1), P(1))
-    if q.card then
-      ui.color(cards.is_red(q.card) and "red_suit" or "black_suit")
-      ui.suit(q.card.suit, 0, 0, P(6))
-    else
-      ui.color("red_suit")
-      lg.rectangle("fill", -P(1), -P(2), P(3), P(4))
-    end
+    ui.color("red_suit")
+    lg.rectangle("fill", -P(1), -P(2), P(3), P(4))
     lg.pop()
   end
   for _, q in ipairs(self.particles) do
@@ -387,9 +393,8 @@ function Room:draw_hud()
   ui.bar(x, y, P(110), P(12), pl.hp, pl.max_hp, "bad", ("HP %d/%d"):format(pl.hp, pl.max_hp))
   ui.text(("Gold %d"):format(pl.gold), x + P(118), y + P(1), "med", "gold")
   ui.text(("Deck %d"):format(#self.run.deck), x + P(175), y + P(1), "med", "text")
-  local benched = self.run:benched_count()
   local throws = self.state.cleared and "Throws: free" or
-    (benched > 0 and ("Thrown: %d (sit out next fight)"):format(benched) or "Throwing uses a card")
+    (self.throws > 0 and "Throw ready: hit for the Upper Hand" or "Throw used")
   ui.text(throws, x + P(232), y + P(1), "med", "accent2")
   ui.text(self.def.name, x, y + P(16), "small", "dim", "right", self.def.w * self.T)
   ui.text("WASD move   Arrows throw (Space: at nearest, or click)   F1 debug menu", x, y + P(16), "small", "dim")
