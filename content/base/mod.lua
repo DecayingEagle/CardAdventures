@@ -112,15 +112,23 @@ return {
     -- moves cycle in order; types: attack (amount, times), block, buff.
     api.add_enemy{ id = "loose_card", name = "Loose Card", hp = 30, speed = 90,
       movement = "chase", color = { 0.95, 0.9, 0.8 }, glyph = "?",
+      sprite = "assets/sprites/enemies/loose_card.png",
       moves = { { type = "attack", amount = 6 }, { type = "attack", amount = 6 }, { type = "block", amount = 6 } } }
     api.add_enemy{ id = "paper_cut", name = "Paper Cut", hp = 22, speed = 125,
       movement = "zigzag", color = { 0.95, 0.55, 0.6 }, glyph = "/",
+      sprite = "assets/sprites/enemies/paper_cut.png",
       moves = { { type = "attack", amount = 3, times = 2 }, { type = "attack", amount = 5 } } }
     api.add_enemy{ id = "card_shark", name = "Card Shark", hp = 55, speed = 75,
       movement = "lurker", color = { 0.55, 0.7, 0.95 }, glyph = "S",
+      sprite = "assets/sprites/enemies/card_shark.png",
       moves = { { type = "block", amount = 8 }, { type = "attack", amount = 9 }, { type = "buff", amount = 2 } } }
+
+    -- ♠ Spades floors: The Graveyard Shift.
+    love.filesystem.load(api.mod_dir .. "/enemies_spades.lua")()(api)
+    love.filesystem.load(api.mod_dir .. "/items_spades.lua")()(api)
 
     -- Rooms --------------------------------------------------------------
     api.add_rooms_from("rooms")
+    api.add_rooms_from("rooms/spades") -- floor templates (header floor: spades)
   end,
 }

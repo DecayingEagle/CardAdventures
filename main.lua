@@ -74,6 +74,12 @@ local function action(name)
     local m = Menu.new(game)
     m.is_debug_menu = true
     scenes.push(m)
+  elseif name == "deck" and not (scenes.top() and scenes.top().is_deck_view) and game.run then
+    local top = scenes.top()
+    local View = require("src.scenes.deck_view")
+    local v = View.new(game.run, top and top.battle)
+    v.is_deck_view = true
+    scenes.push(v)
   elseif name == "reload" then
     mods.load_all()
     game.new_run()

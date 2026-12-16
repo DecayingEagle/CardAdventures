@@ -1,3 +1,5 @@
 *.love
 /build/
 /screenshots/
+/hermes/out/
+__pycache__/

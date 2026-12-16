@@ -12,8 +12,9 @@ local lg = love.graphics
 local Reward = {}
 Reward.__index = Reward
 
-function Reward.new(game, gold, on_done)
+function Reward.new(game, gold, on_done, opts)
   local self = setmetatable({}, Reward)
+  self.title = opts and opts.title or "Room cleared!"
   self.game, self.on_done = game, on_done
   self.gold = gold or 0
   game.run.player.gold = game.run.player.gold + self.gold
@@ -54,7 +55,7 @@ function Reward:mousepressed(x, y, button)
 end
 
 function Reward:action(name)
-  local n = tonumber(name:match("^select_(%d)$"))
+  local n = tonumber(name:match("^select_(%d+)$"))
   if n and self.choices[n] then self:pick(self.choices[n])
   elseif name == "cancel" or name == "skip" then self:pick(nil) end
 end
@@ -62,8 +63,8 @@ end
 function Reward:draw()
   ui.color("bg", 0.85)
   lg.rectangle("fill", 0, 0, screen.w, screen.h)
-  ui.text("Room cleared!", 0, P(44), "huge", "accent", "center", screen.w)
-  ui.text(("+%d gold"):format(self.gold), 0, P(80), "big", "gold", "center", screen.w)
+  ui.text(self.title, 0, P(44), "huge", "accent", "center", screen.w)
+  if self.gold > 0 then ui.text(("+%d gold"):format(self.gold), 0, P(80), "num", "gold", "center", screen.w) end
   ui.text("Choose a card to add to your deck", 0, P(104), "body", "dim", "center", screen.w)
   local hover = self:hovered()
   for i, c in ipairs(self.choices) do

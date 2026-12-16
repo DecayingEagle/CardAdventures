@@ -1,0 +1,15 @@
+name: Graveyard Shift I
+type: normal
+enemies: shovelhead, tombstone_effigy, doomsday_clock
+south: debug_single
+east: debug_spades2
+---
+###############
+#.............#
+#..E...R...E..#
+#.............#
+#.....E.......D
+#.............#
+#..R.......R..#
+#......P......#
+#######D#######

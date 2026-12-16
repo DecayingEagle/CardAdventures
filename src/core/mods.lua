@@ -12,10 +12,12 @@ local function make_api(mod_dir, mod_id)
   local api = {}
   api.mod_dir = mod_dir
   api.balance = registry.balance
+  api.cards = require("src.game.cards") -- card helpers (name, value, is_red)
 
   function api.add_edition(def) return registry.add("editions", def, mod_id) end
   function api.add_enemy(def) return registry.add("enemies", def, mod_id) end
   function api.add_hand(def) return registry.add("hands", def, mod_id) end
+  function api.add_item(def) return registry.add("items", def, mod_id) end
   function api.add_room(def) return registry.add("rooms", def, mod_id) end
   function api.add_movement(id, fn)
     return registry.add("movements", { id = id, update = fn }, mod_id)

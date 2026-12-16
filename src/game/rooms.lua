@@ -18,6 +18,7 @@ rooms.legend = {
   ["D"] = "door",
   ["E"] = "floor",   -- enemy spawn (on floor)
   ["P"] = "floor",   -- player spawn (on floor)
+  ["I"] = "floor",   -- item slot: pedestal in treasure/shop/secret rooms
 }
 
 local function trim(s) return (s:gsub("^%s+", ""):gsub("%s+$", "")) end
@@ -26,7 +27,7 @@ function rooms.parse(text, id)
   assert(type(text) == "string", "room file is empty or unreadable")
   local room = {
     id = id, name = id, type = "normal", meta = {},
-    tiles = {}, doors = {}, spawns = {}, enemies = {}, links = {},
+    tiles = {}, doors = {}, spawns = {}, enemies = {}, links = {}, slots = {},
   }
   local in_grid = false
   local rows = {}
@@ -66,6 +67,8 @@ function rooms.parse(text, id)
         enemy_i = enemy_i + 1
         local list = room.enemies
         table.insert(room.spawns, { x = x, y = y, enemy = #list > 0 and list[(enemy_i - 1) % #list + 1] or nil })
+      elseif c == "I" then
+        table.insert(room.slots, { x = x, y = y })
       elseif c == "P" then
         room.player_spawn = { x = x, y = y }
       elseif c == "D" then

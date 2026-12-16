@@ -5,13 +5,17 @@ local input = {}
 
 -- Keyboard bindings: action -> keys. Mods may change these.
 input.keys = {
-  left = { "a", "left" }, right = { "d", "right" }, up = { "w", "up" }, down = { "s", "down" },
+  -- Isaac-style: WASD moves, arrow keys throw in that direction.
+  left = { "a" }, right = { "d" }, up = { "w" }, down = { "s" },
+  throw_left = { "left" }, throw_right = { "right" }, throw_up = { "up" }, throw_down = { "down" },
   confirm = { "return", "kpenter" }, throw = { "space" }, cancel = { "escape" },
-  discard = { "x" }, next_target = { "tab" },
+  discard = { "x" }, next_target = { "tab" }, deck = { "i" },
+  use_active = { "q" }, use_consumable = { "e" },
   debug_menu = { "f1" }, debug_win = { "f3" }, debug_leave = { "f4" }, reload = { "f5" },
   fullscreen = { "f11" }, restart = { "r" }, skip = { "s" },
   select_1 = { "1" }, select_2 = { "2" }, select_3 = { "3" }, select_4 = { "4" },
   select_5 = { "5" }, select_6 = { "6" }, select_7 = { "7" }, select_8 = { "8" },
+  select_9 = { "9" }, select_10 = { "0" },
 }
 
 -- Controller bindings (LÖVE gamepad button names). Full controller play
@@ -19,7 +23,8 @@ input.keys = {
 input.buttons = {
   confirm = { "a" }, cancel = { "b" }, throw = { "x" }, discard = { "y" },
   next_target = { "rightshoulder" }, left = { "dpleft" }, right = { "dpright" },
-  up = { "dpup" }, down = { "dpdown" }, debug_menu = { "back" },
+  up = { "dpup" }, down = { "dpdown" }, debug_menu = { "back" }, deck = { "start" },
+  use_active = { "leftshoulder" }, use_consumable = { "lefttrigger" },
 }
 
 local function build_lookup(map)
@@ -58,6 +63,24 @@ function input.down(action)
     end
   end
   return false
+end
+
+-- Throw direction from the arrow keys or the right stick, or nil.
+function input.throw_vector()
+  local x, y = 0, 0
+  if input.down("throw_left") then x = x - 1 end
+  if input.down("throw_right") then x = x + 1 end
+  if input.down("throw_up") then y = y - 1 end
+  if input.down("throw_down") then y = y + 1 end
+  for _, js in ipairs(love.joystick.getJoysticks()) do
+    if js:isGamepad() then
+      local sx, sy = js:getGamepadAxis("rightx"), js:getGamepadAxis("righty")
+      if sx * sx + sy * sy > 0.5 * 0.5 then x, y = sx, sy end
+    end
+  end
+  if x == 0 and y == 0 then return nil end
+  local len = math.sqrt(x * x + y * y)
+  return x / len, y / len
 end
 
 -- Movement direction from keys or the left stick, length <= 1.

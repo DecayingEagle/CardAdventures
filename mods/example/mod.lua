@@ -26,6 +26,7 @@ return {
     api.add_enemy{
       id = "lucky_chip", name = "Lucky Chip", hp = 26, speed = 110,
       movement = "orbit", color = { 0.95, 0.8, 0.35 }, glyph = "$",
+      sprite = api.mod_dir .. "/sprites/lucky_chip.png", -- 24x24 frames, left to right
       moves = {
         { type = "buff", amount = 1 },
         { type = "attack", amount = 4, times = 2 },

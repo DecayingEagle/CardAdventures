@@ -3,7 +3,7 @@
 -- the engine code hard-codes a specific card edition, enemy or room.
 local registry = {}
 
-registry.kinds = { "editions", "enemies", "hands", "movements", "rooms" }
+registry.kinds = { "editions", "enemies", "hands", "items", "movements", "rooms" }
 
 function registry.reset()
   for _, kind in ipairs(registry.kinds) do
