@@ -112,6 +112,31 @@ test("base content and debug rooms are registered", function()
   end
 end)
 
+test("example mod loads", function()
+  assert(registry.editions.gilded, "gilded edition")
+  assert(registry.enemies.lucky_chip, "lucky chip enemy")
+  assert(registry.rooms.example_chips, "example room")
+end)
+
+test("smoke: enemy reaches player, battle, win, reward, back in room", function()
+  local scenes = require("src.core.scenes")
+  local game = require("src.game.game")
+  game.new_run(42, "debug_single")
+  local function run_frames(n) for _ = 1, n do scenes.update(1 / 60) end end
+  run_frames(60 * 8)
+  local top = scenes.top()
+  assert(top.battle, "battle should start when the enemy touches the player")
+  top:action("debug_win")
+  run_frames(90)
+  top = scenes.top()
+  assert(top.choices, "reward screen should open after winning")
+  top:action("select_1")
+  top = scenes.top()
+  assert(top.state and top.state.cleared, "room should be cleared")
+  eq(#game.run.deck, 53, "picked card added to deck")
+  game.new_run()
+end)
+
 return function()
   local failed = 0
   for _, t in ipairs(tests) do

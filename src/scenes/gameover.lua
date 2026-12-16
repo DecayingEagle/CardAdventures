@@ -6,8 +6,8 @@ GameOver.__index = GameOver
 
 function GameOver.new(game) return setmetatable({ game = game }, GameOver) end
 
-function GameOver:keypressed(key)
-  if key == "r" or key == "return" then self.game.new_run() end
+function GameOver:action(name)
+  if name == "restart" or name == "confirm" then self.game.new_run() end
 end
 GameOver.mousepressed = function(self) self.game.new_run() end
 

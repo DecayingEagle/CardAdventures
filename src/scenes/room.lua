@@ -6,6 +6,7 @@ local screen = require("src.core.screen")
 local scenes = require("src.core.scenes")
 local util = require("src.core.util")
 local ui = require("src.ui.draw")
+local input = require("src.core.input")
 
 local P = screen.px
 local lg = love.graphics
@@ -108,14 +109,8 @@ function Room:update(dt)
   if self.message_t > 0 then self.message_t = self.message_t - dt end
 
   -- Player movement.
-  local dx, dy = 0, 0
-  local k = love.keyboard.isDown
-  if k("a", "left") then dx = dx - 1 end
-  if k("d", "right") then dx = dx + 1 end
-  if k("w", "up") then dy = dy - 1 end
-  if k("s", "down") then dy = dy + 1 end
-  if dx ~= 0 and dy ~= 0 then dx, dy = dx * 0.7071, dy * 0.7071 end
-  if dx ~= 0 then self.player.face = dx end
+  local dx, dy = input.move_vector()
+  if math.abs(dx) > 0.1 then self.player.face = dx > 0 and 1 or -1 end
   local speed = P(110)
   self:move(self.player, dx * speed * dt, dy * speed * dt)
 
@@ -249,8 +244,8 @@ function Room:mousepressed(x, y, button)
   end
 end
 
-function Room:keypressed(key)
-  if key == "space" then
+function Room:action(name)
+  if name == "throw" then
     -- Throw at the nearest enemy, or straight ahead.
     local best, bd
     for _, e in ipairs(self:living()) do

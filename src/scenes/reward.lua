@@ -24,7 +24,7 @@ end
 
 function Reward:card_pos(i)
   local n = #self.choices
-  local gap = P(24)
+  local gap = P(44)
   local total = n * ui.card_w + (n - 1) * gap
   return (screen.w - total) / 2 + (i - 1) * (ui.card_w + gap), P(130)
 end
@@ -53,24 +53,24 @@ function Reward:mousepressed(x, y, button)
   if util.point_in_rect(mx, my, P(SKIP[1]), P(SKIP[2]), P(SKIP[3]), P(SKIP[4])) then self:pick(nil) end
 end
 
-function Reward:keypressed(key)
-  local n = tonumber(key)
+function Reward:action(name)
+  local n = tonumber(name:match("^select_(%d)$"))
   if n and self.choices[n] then self:pick(self.choices[n])
-  elseif key == "escape" or key == "s" then self:pick(nil) end
+  elseif name == "cancel" or name == "skip" then self:pick(nil) end
 end
 
 function Reward:draw()
   ui.color("bg", 0.85)
   lg.rectangle("fill", 0, 0, screen.w, screen.h)
-  ui.text("Room cleared!", 0, P(60), "huge", "accent", "center", screen.w)
-  ui.text(("+%d gold"):format(self.gold), 0, P(96), "big", "gold", "center", screen.w)
-  ui.text("Choose a card to add to your deck", 0, P(114), "body", "dim", "center", screen.w)
+  ui.text("Room cleared!", 0, P(44), "huge", "accent", "center", screen.w)
+  ui.text(("+%d gold"):format(self.gold), 0, P(80), "big", "gold", "center", screen.w)
+  ui.text("Choose a card to add to your deck", 0, P(104), "body", "dim", "center", screen.w)
   local hover = self:hovered()
   for i, c in ipairs(self.choices) do
     local x, y = self:card_pos(i)
     ui.card(c, x, y - (hover == c and P(6) or 0), { hover = hover == c })
     local ed = c.edition and registry.editions[c.edition]
-    ui.text(ed and ed.description or cards.name(c), x - P(20), y + ui.card_h + P(6), "small", ed and "accent2" or "dim", "center", ui.card_w + P(40))
+    ui.text(ed and ed.description or cards.name(c), x - P(18), y + ui.card_h + P(6), "small", ed and "accent2" or "dim", "center", ui.card_w + P(36))
   end
   ui.button("Skip", P(SKIP[1]), P(SKIP[2]), P(SKIP[3]), P(SKIP[4]))
 end

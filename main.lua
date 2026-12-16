@@ -7,6 +7,7 @@ local scenes = require("src.core.scenes")
 local mods = require("src.core.mods")
 local ui = require("src.ui.draw")
 local game = require("src.game.game")
+local input = require("src.core.input")
 
 local dev = nil
 
@@ -66,22 +67,29 @@ end
 
 function love.resize(w, h) screen.resize(w, h) end
 
-function love.keypressed(key)
-  if key == "f1" and not (scenes.top() and scenes.top().is_debug_menu) then
+-- Global actions first, everything else goes to the top scene.
+local function action(name)
+  if name == "debug_menu" and not (scenes.top() and scenes.top().is_debug_menu) then
     local Menu = require("src.scenes.debug_menu")
     local m = Menu.new(game)
     m.is_debug_menu = true
     scenes.push(m)
-    return
-  elseif key == "f5" then
+  elseif name == "reload" then
     mods.load_all()
     game.new_run()
-    return
-  elseif key == "f11" then
+  elseif name == "fullscreen" then
     love.window.setFullscreen(not love.window.getFullscreen())
-    return
+  else
+    scenes.dispatch("action", name)
   end
-  scenes.dispatch("keypressed", key)
+end
+
+function love.keypressed(key)
+  for _, a in ipairs(input.actions_for_key(key)) do action(a) end
+end
+
+function love.gamepadpressed(_, button)
+  for _, a in ipairs(input.actions_for_button(button)) do action(a) end
 end
 
 function love.mousepressed(x, y, button) scenes.dispatch("mousepressed", x, y, button) end

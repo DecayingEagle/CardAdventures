@@ -24,7 +24,7 @@ function Menu:build()
   local items = {}
   local function add(label, fn, section) table.insert(items, { label = label, fn = fn, section = section }) end
   for _, room in ipairs(registry.list("rooms")) do
-    add(("Go to %s  [%s, %s]"):format(room.name, room.id, room.source), function()
+    add(("%s  (%s)"):format(room.name, room.id), function()
       scenes.pop(); g.enter_room(room.id)
     end, "Rooms")
   end
@@ -60,7 +60,7 @@ local VISIBLE = 21
 function Menu:item_at(mx, my)
   for i = 1, VISIBLE do
     local idx = i + self.scroll
-    if self.items[idx] and util.point_in_rect(mx, my, P(150), P(TOP + (i - 1) * ROW), P(340), P(ROW)) then return idx end
+    if self.items[idx] and util.point_in_rect(mx, my, P(130), P(TOP + (i - 1) * ROW), P(380), P(ROW)) then return idx end
   end
 end
 
@@ -74,11 +74,11 @@ function Menu:keep_visible()
   if self.sel > self.scroll + VISIBLE then self.scroll = self.sel - VISIBLE end
 end
 
-function Menu:keypressed(key)
-  if key == "escape" or key == "f1" then scenes.pop()
-  elseif key == "up" or key == "w" then self.sel = math.max(1, self.sel - 1); self:keep_visible()
-  elseif key == "down" or key == "s" then self.sel = math.min(#self.items, self.sel + 1); self:keep_visible()
-  elseif key == "return" or key == "space" then self:activate(self.sel) end
+function Menu:action(name)
+  if name == "cancel" or name == "debug_menu" then scenes.pop()
+  elseif name == "up" then self.sel = math.max(1, self.sel - 1); self:keep_visible()
+  elseif name == "down" then self.sel = math.min(#self.items, self.sel + 1); self:keep_visible()
+  elseif name == "confirm" or name == "throw" then self:activate(self.sel) end
 end
 
 function Menu:wheelmoved(_, y)
@@ -94,9 +94,9 @@ end
 function Menu:draw()
   ui.color("bg", 0.8)
   lg.rectangle("fill", 0, 0, screen.w, screen.h)
-  ui.panel(P(140), P(14), P(360), P(332), "panel", P(4))
-  ui.text("Debug menu", P(150), P(20), "big", "accent")
-  ui.text("Esc close   Up/Down + Enter or click", P(150), P(36), "small", "dim")
+  ui.panel(P(120), P(14), P(400), P(332), "panel", P(4))
+  ui.text("Debug menu", P(130), P(18), "big", "accent")
+  ui.text("Esc close   Up/Down + Enter or click", P(130), P(36), "small", "dim")
   local mx, my = screen.mouse()
   local hover = self:item_at(mx, my)
   local last_section
@@ -105,15 +105,15 @@ function Menu:draw()
     local it = self.items[idx]
     if not it then break end
     local y = P(TOP + (i - 1) * ROW)
-    if idx == self.sel or idx == hover then ui.panel(P(148), y, P(344), P(ROW), "panel_hi", 2) end
+    if idx == self.sel or idx == hover then ui.panel(P(128), y, P(384), P(ROW), "panel_hi", 2) end
     if it.section ~= last_section then
-      ui.text(it.section, P(150), y + P(2), "small", "accent2")
+      ui.text(it.section, P(130), y + P(2), "small", "accent2")
       last_section = it.section
     end
-    ui.text(it.label, P(196), y + P(1), "body", idx == self.sel and "accent" or "text")
+    ui.text(it.label, P(176), y + P(1), "body", idx == self.sel and "accent" or "text")
   end
   if #mods.errors > 0 then
-    ui.text("Mod errors: " .. mods.errors[1], P(150), P(330), "small", "bad")
+    ui.text("Mod errors: " .. mods.errors[1], P(130), P(330), "small", "bad", "left", P(380))
   end
 end
 

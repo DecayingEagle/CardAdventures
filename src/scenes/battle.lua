@@ -93,22 +93,23 @@ function Scene:mousepressed(x, y, button)
   elseif util.point_in_rect(mx, my, btn("discard")) then self.battle:discard() end
 end
 
-function Scene:keypressed(key)
+function Scene:action(name)
   local b = self.battle
   if b.state ~= "player" then return end
-  local n = tonumber(key)
-  if n and b.hand[n] then b:toggle(b.hand[n])
-  elseif key == "return" or key == "space" then b:play()
-  elseif key == "x" then b:discard()
-  elseif key == "tab" then
+  local n = tonumber(name:match("^select_(%d)$"))
+  if n then
+    if b.hand[n] then b:toggle(b.hand[n]) end
+  elseif name == "confirm" or name == "throw" then b:play()
+  elseif name == "discard" then b:discard()
+  elseif name == "next_target" then
     for step = 1, #b.enemies do
       local i = (b.target + step - 1) % #b.enemies + 1
       if b.enemies[i].hp > 0 then b.target = i break end
     end
-  elseif key == "f3" then -- debug: win instantly
+  elseif name == "debug_win" then -- debug: win instantly
     for _, e in ipairs(b.enemies) do e.hp = 0 end
     b:check_end()
-  elseif key == "f4" then -- debug: leave the battle
+  elseif name == "debug_leave" then -- debug: leave the battle
     self:finish("fled")
   end
 end
