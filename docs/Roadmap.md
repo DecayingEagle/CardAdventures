@@ -14,3 +14,9 @@ enemies, the Jack boss, items, rooms, UI, fonts, sound and feel.
 
 Later: the other suits' floors, the Court (final bosses), controller support,
 meta progression, website (own subdomain of mizuena.moe), release.
+
+## Ideas parked for the scope session
+
+- **Shield card** (Lena): a way for the player to block. Player block is new
+  (enemies have it, you don't yet). Could be an edition ("Guard: +X block when
+  scored"), a hand that blocks instead of attacking, or an item.
