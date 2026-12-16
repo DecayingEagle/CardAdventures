@@ -377,7 +377,7 @@ function Room:draw_hud()
   local throws = self.state.cleared and "Throws: free" or
     (self.throws > 0 and "Throw ready: hit for the Upper Hand" or "Throw used")
   ui.text(throws, x + P(232), y + P(1), "med", "accent2")
-  ui.text(self.def.name, x, y + P(16), "small", "dim", "right", self.def.w * self.T)
+  ui.text(self.def.name, x, y + P(14), "name", "trim", "right", self.def.w * self.T)
   ui.text("WASD move   Arrows throw (Space: at nearest, or click)   I deck   F1 debug menu", x, y + P(16), "small", "dim")
   if self.message and self.message_t > 0 then
     ui.text_mid(self.message, 0, self.oy + P(4), screen.w, P(14), "med", "gold")

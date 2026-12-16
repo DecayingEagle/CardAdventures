@@ -63,7 +63,7 @@ function Reward:draw()
   ui.color("bg", 0.85)
   lg.rectangle("fill", 0, 0, screen.w, screen.h)
   ui.text("Room cleared!", 0, P(44), "huge", "accent", "center", screen.w)
-  ui.text(("+%d gold"):format(self.gold), 0, P(80), "big", "gold", "center", screen.w)
+  ui.text(("+%d gold"):format(self.gold), 0, P(80), "num", "gold", "center", screen.w)
   ui.text("Choose a card to add to your deck", 0, P(104), "body", "dim", "center", screen.w)
   local hover = self:hovered()
   for i, c in ipairs(self.choices) do

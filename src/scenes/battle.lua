@@ -188,8 +188,12 @@ end
 
 function Scene:draw()
   local b = self.battle
-  ui.color("bg", 0.94)
-  lg.rectangle("fill", 0, 0, screen.w, screen.h)
+  ui.felt(screen.w, screen.h, self.t)
+  -- The table rail your hand rests on.
+  ui.color("outline", 0.5)
+  lg.rectangle("fill", 0, P(252), screen.w, P(86))
+  ui.color("trim_dim", 0.35)
+  lg.rectangle("fill", 0, P(252), screen.w, 1)
   lg.push()
   if self.shake > 0 then
     lg.translate(math.floor(math.sin(self.t * 70) * P(3) + 0.5), math.floor(math.cos(self.t * 55) * P(2) + 0.5))
@@ -218,7 +222,7 @@ function Scene:draw()
       ui.color({ 0, 0, 0 }, 0.3)
       lg.ellipse("fill", math.floor(x + w / 2), y + P(70), P(18), P(4))
       ui.enemy(e.def, x + w / 2 + shake, y + P(72) + lunge, 2, self.t + i * 0.37, e.flash)
-      ui.text(e.name, x, y + P(76), "body", "text", "center", w)
+      ui.text(e.name, x, y + P(74), "name", "text", "center", w)
       ui.bar(x + P(8), y + P(92), w - P(16), P(10), e.hp, e.max_hp, "bad", ("%d/%d"):format(e.hp, e.max_hp))
       local status = {}
       if e.block > 0 then table.insert(status, "Block " .. e.block) end
@@ -303,7 +307,7 @@ function Scene:draw()
   end
   for _, q in ipairs(self.popups) do
     local a = 1 - math.max(0, q.t - 0.5) / 0.4
-    ui.text(q.text, q.x - P(40), q.y - q.t * P(26), "big", q.color, "center", P(80))
+    ui.text(q.text, q.x - P(40), q.y - q.t * P(26), "num", q.color, "center", P(80))
     lg.setColor(1, 1, 1, a)
   end
   lg.pop()
