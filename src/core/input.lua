@@ -5,7 +5,9 @@ local input = {}
 
 -- Keyboard bindings: action -> keys. Mods may change these.
 input.keys = {
-  left = { "a", "left" }, right = { "d", "right" }, up = { "w", "up" }, down = { "s", "down" },
+  -- Isaac-style: WASD moves, arrow keys throw in that direction.
+  left = { "a" }, right = { "d" }, up = { "w" }, down = { "s" },
+  throw_left = { "left" }, throw_right = { "right" }, throw_up = { "up" }, throw_down = { "down" },
   confirm = { "return", "kpenter" }, throw = { "space" }, cancel = { "escape" },
   discard = { "x" }, next_target = { "tab" },
   debug_menu = { "f1" }, debug_win = { "f3" }, debug_leave = { "f4" }, reload = { "f5" },
@@ -58,6 +60,24 @@ function input.down(action)
     end
   end
   return false
+end
+
+-- Throw direction from the arrow keys or the right stick, or nil.
+function input.throw_vector()
+  local x, y = 0, 0
+  if input.down("throw_left") then x = x - 1 end
+  if input.down("throw_right") then x = x + 1 end
+  if input.down("throw_up") then y = y - 1 end
+  if input.down("throw_down") then y = y + 1 end
+  for _, js in ipairs(love.joystick.getJoysticks()) do
+    if js:isGamepad() then
+      local sx, sy = js:getGamepadAxis("rightx"), js:getGamepadAxis("righty")
+      if sx * sx + sy * sy > 0.5 * 0.5 then x, y = sx, sy end
+    end
+  end
+  if x == 0 and y == 0 then return nil end
+  local len = math.sqrt(x * x + y * y)
+  return x / len, y / len
 end
 
 -- Movement direction from keys or the left stick, length <= 1.

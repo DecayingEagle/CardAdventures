@@ -114,6 +114,12 @@ function Room:update(dt)
   local speed = P(110)
   self:move(self.player, dx * speed * dt, dy * speed * dt)
 
+  -- Holding an arrow key (or the right stick) throws in that direction.
+  local tx, ty = input.throw_vector()
+  if tx and self.throw_cooldown <= 0 then
+    self:throw(self.player.x + tx * 100, self.player.y + ty * 100, true)
+  end
+
   -- Walking into an open door leaves the room.
   local tile, tx, ty = self:tile_at(self.player.x, self.player.y)
   if tile == "door" then
@@ -196,9 +202,12 @@ function Room:break_secret(tx, ty)
   registry.emit("secret_found", self, tx, ty)
 end
 
-function Room:throw(tx, ty)
+function Room:throw(tx, ty, held)
   if not self.state.cleared then
-    if self.throws <= 0 then self:say("No throws left - touch an enemy to fight") return end
+    if self.throws <= 0 then
+      if not held then self:say("No throws left - touch an enemy to fight") end
+      return
+    end
     self.throws = self.throws - 1
   elseif self.throw_cooldown > 0 then
     return
@@ -372,7 +381,7 @@ function Room:draw_hud()
   local throws = self.state.cleared and "Throws: free" or ("Throws: %d"):format(self.throws)
   ui.text(throws, x + P(232), y + P(1), "med", "accent2")
   ui.text(self.def.name, x, y + P(1), "med", "dim", "right", self.def.w * self.T)
-  ui.text("WASD move   Click/Space throw   F1 debug menu", x, y + P(16), "small", "dim")
+  ui.text("WASD move   Arrows throw (Space: at nearest, or click)   F1 debug menu", x, y + P(16), "small", "dim")
   if self.message and self.message_t > 0 then
     ui.text_mid(self.message, 0, self.oy + P(4), screen.w, P(14), "med", "gold")
   end

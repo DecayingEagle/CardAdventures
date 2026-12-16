@@ -18,9 +18,9 @@ love . --test     # run the tests
 
 | Where  | Keyboard / mouse                         | Controller          |
 |--------|------------------------------------------|---------------------|
-| Rooms  | WASD / arrows move, Click or Space throw | Left stick, X       |
+| Rooms  | WASD move, arrow keys throw (Space throws at the nearest enemy, or click to aim) | Left stick move, right stick throw |
 | Battle | Click or 1-8 select cards, Enter play, X discard, Tab / click target | A play, Y discard, RB target |
-| Menus  | Click, or arrows + Enter, Esc back       | D-pad, A, B         |
+| Menus  | Click, or arrows / W S + Enter, Esc back | D-pad, A, B         |
 | Debug  | F1 menu, F3 win battle, F4 leave battle, F5 reload mods | Back = menu |
 |        | F11 fullscreen                           |                     |
 

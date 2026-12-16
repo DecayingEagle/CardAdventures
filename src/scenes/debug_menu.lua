@@ -76,8 +76,8 @@ end
 
 function Menu:action(name)
   if name == "cancel" or name == "debug_menu" then scenes.pop()
-  elseif name == "up" then self.sel = math.max(1, self.sel - 1); self:keep_visible()
-  elseif name == "down" then self.sel = math.min(#self.items, self.sel + 1); self:keep_visible()
+  elseif name == "up" or name == "throw_up" then self.sel = math.max(1, self.sel - 1); self:keep_visible()
+  elseif name == "down" or name == "throw_down" then self.sel = math.min(#self.items, self.sel + 1); self:keep_visible()
   elseif name == "confirm" or name == "throw" then self:activate(self.sel) end
 end
 
@@ -96,7 +96,7 @@ function Menu:draw()
   lg.rectangle("fill", 0, 0, screen.w, screen.h)
   ui.panel(P(120), P(14), P(400), P(332), "panel", P(4))
   ui.text("Debug menu", P(130), P(18), "big", "accent")
-  ui.text("Esc close   Up/Down + Enter or click", P(130), P(36), "small", "dim")
+  ui.text("Esc close   Arrows/WS + Enter, or click", P(130), P(36), "small", "dim")
   local mx, my = screen.mouse()
   local hover = self:item_at(mx, my)
   local last_section
