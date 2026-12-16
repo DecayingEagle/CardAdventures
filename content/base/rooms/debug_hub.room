@@ -1,0 +1,16 @@
+name: Debug hub
+type: start
+north: debug_single
+east: debug_group
+south: debug_secrets
+west: debug_movement
+---
+#######D#######
+#.............#
+#..R.......R..#
+#.............#
+D......P......D
+#.............#
+#..R.......R..#
+#.............#
+#######D#######

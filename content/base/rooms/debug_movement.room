@@ -1,0 +1,14 @@
+name: Debug: movement patterns
+type: normal
+enemies: loose_card, paper_cut, card_shark
+east: debug_hub
+---
+###############
+#.E...........#
+#.............#
+#.....E.......#
+#............PD
+#.............#
+#..E..........#
+#.............#
+###############

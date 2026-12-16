@@ -1,0 +1,14 @@
+name: Debug: enemy group
+type: normal
+enemies: loose_card, paper_cut, card_shark
+west: debug_hub
+---
+###############
+#...........E.#
+#.....RR......#
+#.............#
+D.P.......E...#
+#.............#
+#.....RR......#
+#...........E.#
+###############

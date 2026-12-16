@@ -1,0 +1,215 @@
+-- Battle screen: enemies at the top, your hand at the bottom.
+-- Mouse: click cards to select, click an enemy to target, buttons to act.
+-- Keys: 1-8 select, Enter/Space play, X discard, Tab next target.
+local registry = require("src.core.registry")
+local screen = require("src.core.screen")
+local scenes = require("src.core.scenes")
+local util = require("src.core.util")
+local ui = require("src.ui.draw")
+local cards = require("src.game.cards")
+local Battle = require("src.game.battle")
+
+local P = screen.px
+local lg = love.graphics
+
+local Scene = {}
+Scene.__index = Scene
+
+function Scene.new(game, foes, opts, on_done)
+  local self = setmetatable({}, Scene)
+  self.game, self.on_done = game, on_done
+  self.battle = Battle.new(game.run, foes, opts)
+  self.hand_pos = {} -- uid -> animated {x, y}
+  self.end_timer = nil
+  return self
+end
+
+-- Layout ------------------------------------------------------------------
+
+function Scene:enemy_rect(i)
+  local n = #self.battle.enemies
+  local w = P(110)
+  local gap = P(20)
+  local total = n * w + (n - 1) * gap
+  local x = (screen.w - total) / 2 + (i - 1) * (w + gap)
+  return x, P(40), w, P(120)
+end
+
+function Scene:card_target(i)
+  local n = #self.battle.hand
+  local w = ui.card_w + P(6)
+  local x = (screen.w - n * w) / 2 + (i - 1) * w
+  local card = self.battle.hand[i]
+  local y = P(262) - (self.battle.selected[card.uid] and P(14) or 0)
+  return x, y
+end
+
+local BTN = { play = { 470, 196, 76, 24 }, discard = { 552, 196, 76, 24 } }
+local function btn(name)
+  local b = BTN[name]
+  return P(b[1]), P(b[2]), P(b[3]), P(b[4])
+end
+
+-- Update / input -----------------------------------------------------------
+
+function Scene:update(dt)
+  for i, c in ipairs(self.battle.hand) do
+    local tx, ty = self:card_target(i)
+    local p = self.hand_pos[c.uid]
+    if not p then p = { x = tx, y = screen.h + P(20) }; self.hand_pos[c.uid] = p end
+    local k = math.min(1, dt * 14)
+    p.x, p.y = util.lerp(p.x, tx, k), util.lerp(p.y, ty, k)
+  end
+  for _, e in ipairs(self.battle.enemies) do e.flash = math.max(0, e.flash - dt) end
+  if self.battle.state ~= "player" then
+    self.end_timer = (self.end_timer or 1.0) - dt
+    if self.end_timer <= 0 then self:finish(self.battle.state) end
+  end
+end
+
+function Scene:finish(result)
+  scenes.pop()
+  if self.on_done then self.on_done(result, self.battle) end
+end
+
+function Scene:hovered_card()
+  local mx, my = screen.mouse()
+  for i = #self.battle.hand, 1, -1 do
+    local c = self.battle.hand[i]
+    local p = self.hand_pos[c.uid]
+    if p and util.point_in_rect(mx, my, p.x, p.y, ui.card_w, ui.card_h) then return c end
+  end
+end
+
+function Scene:mousepressed(x, y, button)
+  if button ~= 1 or self.battle.state ~= "player" then return end
+  local mx, my = screen.to_virtual(x, y)
+  local c = self:hovered_card()
+  if c then self.battle:toggle(c) return end
+  for i, e in ipairs(self.battle.enemies) do
+    if e.hp > 0 and util.point_in_rect(mx, my, self:enemy_rect(i)) then self.battle.target = i return end
+  end
+  if util.point_in_rect(mx, my, btn("play")) then self.battle:play()
+  elseif util.point_in_rect(mx, my, btn("discard")) then self.battle:discard() end
+end
+
+function Scene:keypressed(key)
+  local b = self.battle
+  if b.state ~= "player" then return end
+  local n = tonumber(key)
+  if n and b.hand[n] then b:toggle(b.hand[n])
+  elseif key == "return" or key == "space" then b:play()
+  elseif key == "x" then b:discard()
+  elseif key == "tab" then
+    for step = 1, #b.enemies do
+      local i = (b.target + step - 1) % #b.enemies + 1
+      if b.enemies[i].hp > 0 then b.target = i break end
+    end
+  elseif key == "f3" then -- debug: win instantly
+    for _, e in ipairs(b.enemies) do e.hp = 0 end
+    b:check_end()
+  elseif key == "f4" then -- debug: leave the battle
+    self:finish("fled")
+  end
+end
+
+-- Drawing ------------------------------------------------------------------
+
+local function intent_text(m, e)
+  if m.type == "attack" then
+    return ("Attack %d%s"):format(m.amount + e.strength, (m.times or 1) > 1 and (" x" .. m.times) or ""), "bad"
+  elseif m.type == "block" then return ("Block %d"):format(m.amount), "accent2"
+  elseif m.type == "buff" then return ("+%d strength"):format(m.amount), "gold" end
+  return m.type, "text"
+end
+
+function Scene:draw()
+  local b = self.battle
+  ui.color("bg", 0.94)
+  lg.rectangle("fill", 0, 0, screen.w, screen.h)
+
+  -- Top bar.
+  local pl = b.player
+  ui.bar(P(8), P(8), P(140), P(14), pl.hp, pl.max_hp, "bad", ("HP %d/%d"):format(pl.hp, pl.max_hp))
+  ui.text(("Gold %d"):format(pl.gold), P(156), P(9), "med", "gold")
+  ui.text(("Turn %d"):format(b.turn), 0, P(9), "med", "dim", "right", screen.w - P(8))
+
+  -- Enemies.
+  for i, e in ipairs(b.enemies) do
+    local x, y, w, h = self:enemy_rect(i)
+    local alive = e.hp > 0
+    if i == b.target and alive and b.state == "player" then
+      ui.panel(x, y, w, h, "panel_hi", P(4))
+      ui.color("accent")
+      lg.polygon("fill", x + w / 2 - P(5), y - P(8), x + w / 2 + P(5), y - P(8), x + w / 2, y - P(2))
+    end
+    if alive then
+      local it, col = intent_text(e.intent, e)
+      ui.text(it, x, y + P(4), "med", col, "center", w)
+      ui.enemy_token(e.def, x + w / 2, y + P(48), P(20), e.flash)
+      ui.text(e.name, x, y + P(76), "body", "text", "center", w)
+      ui.bar(x + P(8), y + P(92), w - P(16), P(10), e.hp, e.max_hp, "bad", ("%d/%d"):format(e.hp, e.max_hp))
+      local status = {}
+      if e.block > 0 then table.insert(status, "Block " .. e.block) end
+      if e.poison_turns > 0 then table.insert(status, ("Poison %d (%d)"):format(e.poison, e.poison_turns)) end
+      if e.strength > 0 then table.insert(status, "Str " .. e.strength) end
+      ui.text(table.concat(status, "  "), x, y + P(105), "small", "accent2", "center", w)
+    else
+      ui.text("defeated", x, y + P(48), "med", "dim", "center", w)
+    end
+  end
+
+  -- Score preview for the selected cards.
+  local sel = b:selected_cards()
+  ui.panel(P(170), P(172), P(290), P(52), "panel", P(4))
+  if #sel > 0 then
+    local ctx = b:score(sel)
+    ui.text(ctx.hand.name, P(178), P(176), "big", "accent")
+    ui.text(("%s  x  %s  =  %d damage"):format(util.num(ctx.base), util.num(ctx.mult), ctx.damage), P(178), P(200), "med", "text")
+    local extra = {}
+    if ctx.heal > 0 then table.insert(extra, "heal " .. ctx.heal) end
+    if ctx.poison > 0 then table.insert(extra, "poison " .. ctx.poison) end
+    if #extra > 0 then ui.text(table.concat(extra, ", "), P(178), P(212), "small", "good") end
+  else
+    ui.text_mid(("Select up to %d cards"):format(pl.max_play), P(170), P(172), P(290), P(52), "med", "dim")
+  end
+
+  -- Log.
+  for i, line in ipairs(b.log) do
+    ui.text(line, P(8), P(172) + (i - 1) * P(11), "small", i == 1 and "text" or "dim")
+  end
+
+  -- Buttons.
+  local can = b.state == "player"
+  local px, py, pw, ph = btn("play")
+  ui.button("Play", px, py, pw, ph, can and #sel > 0)
+  local bx, by, bw, bh = btn("discard")
+  ui.button(("Discard %d"):format(b.discards_left), bx, by, bw, bh, can and #sel > 0 and b.discards_left > 0)
+  ui.text(("Draw %d   Discard pile %d"):format(#b.draw_pile, #b.discard_pile), P(470), P(226), "small", "dim")
+
+  -- Hand.
+  local hover = self:hovered_card()
+  for i, c in ipairs(b.hand) do
+    local p = self.hand_pos[c.uid] or { x = self:card_target(i) }
+    ui.card(c, p.x, p.y, { selected = b.selected[c.uid], hover = hover == c })
+    ui.text(tostring(i), p.x, p.y + ui.card_h + P(2), "small", "dim", "center", ui.card_w)
+  end
+  if hover then
+    local lines = { cards.name(hover), ("Base damage %d"):format(cards.value(hover)) }
+    local ed = hover.edition and registry.editions[hover.edition]
+    if ed then table.insert(lines, ed.description) end
+    local p = self.hand_pos[hover.uid]
+    ui.tooltip(lines, p.x, p.y - P(4))
+  end
+
+  ui.text("1-8 select   Enter play   X discard   Tab target   F3 win   F4 leave", P(8), screen.h - P(12), "small", "dim")
+
+  if b.state ~= "player" then
+    ui.color("bg", 0.7)
+    lg.rectangle("fill", 0, 0, screen.w, screen.h)
+    ui.text_mid(b.state == "won" and "Victory!" or "Defeated...", 0, 0, screen.w, screen.h, "huge",
+      b.state == "won" and "accent" or "bad")
+  end
+end
+
+return Scene
