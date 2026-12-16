@@ -1,0 +1,14 @@
+name: Example: chip room
+type: normal
+enemies: lucky_chip, lucky_chip
+east: debug_hub
+---
+###############
+#.............#
+#..E......R...#
+#.............#
+#......X.....PD
+#.............#
+#..R......E...#
+#.............#
+###############
