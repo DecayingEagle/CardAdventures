@@ -6,7 +6,8 @@ local scenes = require("src.core.scenes")
 local shots = {}
 local state = {}
 
-local setups = {
+local setups
+setups = {
   hub = function(game) end,
   room = function(game) game.enter_room("debug_group") end,
   secrets = function(game) game.enter_room("debug_secrets") end,
@@ -19,6 +20,27 @@ local setups = {
     game.start_battle({ { id = "loose_card" }, { id = "paper_cut" }, { id = "card_shark" } }, {})
     local b = scenes.top().battle
     for i = 1, 2 do b:toggle(b.hand[i]) end
+  end,
+  upper_hand = function(game)
+    game.enter_room("debug_group")
+    game.start_battle({ { id = "loose_card" }, { id = "paper_cut" } }, { upper_hand = true })
+  end,
+  deck = function(game)
+    setups.battle(game)
+    local b = scenes.top().battle
+    b:play()
+    local View = require("src.scenes.deck_view")
+    scenes.push(View.new(game.run, b))
+  end,
+  spades_room = function(game) game.enter_room("debug_spades") end,
+  spades_room2 = function(game) game.enter_room("debug_spades2") end,
+  spades = function(game)
+    game.enter_room("debug_spades")
+    game.start_battle({ { id = "shovelhead" }, { id = "tombstone_effigy" }, { id = "doomsday_clock" } }, {})
+  end,
+  spades2 = function(game)
+    game.enter_room("debug_spades2")
+    game.start_battle({ { id = "tomb_grub" }, { id = "coffin_ace" }, { id = "lost_soul" } }, {})
   end,
   reward = function(game) game.enter_room("debug_single"); game.show_reward(12) end,
   debug = function(game)
@@ -34,7 +56,7 @@ end
 
 function shots.update(dt)
   state.t = state.t + dt
-  if state.t > 0.6 and not state.done then
+  if state.t > 0.4 and not state.done then
     state.done = true
     love.graphics.captureScreenshot(function(img)
       local f = assert(io.open(state.out, "wb"))

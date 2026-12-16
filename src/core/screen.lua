@@ -19,16 +19,34 @@ end
 
 screen.on_resize = {}
 
+-- Use a whole-number scale when it fills most of the window (pixel-perfect
+-- sprites); otherwise fill the window, so odd sizes like a tiled or
+-- maximised window with panels (e.g. 2556x1392) don't leave big borders.
+screen.integer_threshold = 0.9
+
 function screen.resize(ww, wh)
-  local s = math.min(ww / screen.w, wh / screen.h)
-  -- Whole-number scale when the window is big enough; otherwise shrink.
-  screen.scale = s >= 1 and math.floor(s) or s
+  screen.win_w, screen.win_h = ww, wh
+  local fit = math.min(ww / screen.w, wh / screen.h)
+  local whole = math.floor(fit)
+  if whole >= 1 and whole / fit >= screen.integer_threshold then
+    screen.scale = whole
+  else
+    screen.scale = fit
+  end
   screen.ox = math.floor((ww - screen.w * screen.scale) / 2)
   screen.oy = math.floor((wh - screen.h * screen.scale) / 2)
   for _, fn in ipairs(screen.on_resize) do fn(screen.scale) end
 end
 
+-- Some window managers (notably on Wayland) don't always send a resize
+-- event when a window is maximised or tiled, so check every frame.
+function screen.check_size()
+  local ww, wh = love.graphics.getDimensions()
+  if ww ~= screen.win_w or wh ~= screen.win_h then screen.resize(ww, wh) end
+end
+
 function screen.begin()
+  screen.check_size()
   love.graphics.clear(0.06, 0.04, 0.08, 1)
   love.graphics.push()
   love.graphics.translate(screen.ox, screen.oy)

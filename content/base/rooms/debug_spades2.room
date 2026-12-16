@@ -1,0 +1,14 @@
+name: Graveyard Shift II
+type: normal
+enemies: tomb_grub, coffin_ace, lost_soul
+west: debug_spades
+---
+###############
+#.............#
+#..E.......E..#
+#.....R.R.....#
+D.P...........#
+#.....R.R.....#
+#..........E..#
+#.............#
+###############

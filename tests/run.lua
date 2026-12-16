@@ -137,6 +137,184 @@ test("smoke: enemy reaches player, battle, win, reward, back in room", function(
   game.new_run()
 end)
 
+test("screen fills odd window sizes and follows resizes", function()
+  local screen = require("src.core.screen")
+  screen.resize(1280, 720); eq(screen.scale, 2)
+  screen.resize(1279, 719); assert(screen.scale > 1.9, "1279x719 should not drop to 1x")
+  screen.resize(2560, 1440); eq(screen.scale, 4)
+  screen.resize(1920, 1080); eq(screen.scale, 3)
+  screen.resize(2556, 1392); assert(screen.scale > 3.8, "tiled 1440p window should fill, got " .. screen.scale)
+  eq(screen.ox, math.floor((2556 - 640 * screen.scale) / 2))
+  -- A size change without a resize event is picked up on the next frame.
+  love.window.setMode(1000, 600, { resizable = true })
+  screen.check_size()
+  eq(screen.win_w, love.graphics.getWidth())
+  love.window.setMode(1280, 720, { resizable = true })
+  screen.check_size()
+end)
+
+test("battle screen draws right after cards are drawn (no update in between)", function()
+  local scenes = require("src.core.scenes")
+  local game = require("src.game.game")
+  game.new_run(9, "debug_single")
+  game.start_battle({ { id = "card_shark" } }, {})
+  local top = scenes.top()
+  scenes.draw()                                  -- very first frame, before any update
+  top:action("select_1"); top:action("confirm") -- play: refills the hand
+  scenes.draw()                                  -- draw before any update
+  game.new_run()
+end)
+
+test("upper hand gives extra cards; ambush lets enemies act first", function()
+  local run = Run.new(21)
+  local b = Battle.new(run, { { id = "loose_card" } }, { upper_hand = true })
+  eq(#b.hand, run.player.hand_size + registry.balance.upper_hand_cards, "upper hand size")
+  eq(b.turn, 1)
+  local run2 = Run.new(21)
+  local hp = run2.player.hp
+  local b2 = Battle.new(run2, { { id = "loose_card" } }, { ambush = true })
+  eq(run2.player.hp, hp - 6, "ambush: loose card already hit")
+  eq(b2.turn, 1); eq(#b2.hand, run2.player.hand_size)
+end)
+
+test("a hit with the opening throw starts the battle with the upper hand", function()
+  local scenes = require("src.core.scenes")
+  local game = require("src.game.game")
+  game.new_run(5, "debug_single")
+  local room = scenes.top()
+  local e = room:living()[1]
+  room:throw(e.x, e.y)
+  for _ = 1, 60 do scenes.update(1 / 60); if scenes.top() ~= room then break end end
+  local top = scenes.top()
+  assert(top.battle, "battle should start")
+  eq(top.battle.opening, "upper_hand")
+  eq(top.battle.enemies[1].hp, e.def.hp - game.run.player.throw_damage, "throw damage carried over")
+  game.new_run()
+end)
+
+test("draw pile reshuffles used cards when it runs out", function()
+  local run = Run.new(31)
+  local b = Battle.new(run, { { id = "card_shark" } })
+  b.enemies[1].hp = 100000
+  for _ = 1, 12 do
+    for i = 1, 5 do b:toggle(b.hand[i]) end
+    b:play()
+    run.player.hp = run.player.max_hp
+  end
+  assert((b.reshuffles or 0) >= 1, "should have reshuffled")
+  eq(#b.hand + #b.draw_pile + #b.discard_pile, #run.deck, "no cards lost")
+end)
+
+test("deck viewer opens in and out of battle", function()
+  local View = require("src.scenes.deck_view")
+  local run = Run.new(2)
+  local v = View.new(run)
+  eq(#v.slots, 52)
+  local b = Battle.new(run, { { id = "loose_card" } })
+  b:toggle(b.hand[1]); b:play()
+  v = View.new(run, b)
+  local n = { hand = 0, draw = 0, used = 0 }
+  for _, w in pairs(v.where) do n[w] = n[w] + 1 end
+  eq(n.hand, run.player.hand_size); eq(n.used, 1); eq(n.draw, 52 - run.player.hand_size - 1)
+  v:draw()
+end)
+
+test("hand sorts by rank or by suit", function()
+  local run = Run.new(4)
+  local b = Battle.new(run, { { id = "loose_card" } })
+  b:set_sort("suit")
+  for i = 2, #b.hand do
+    local a, c = b.hand[i - 1], b.hand[i]
+    assert(a.suit < c.suit or (a.suit == c.suit and a.rank >= c.rank), "suit order")
+  end
+  eq(run.sort_mode, "suit", "choice is remembered for the run")
+  b:set_sort("rank")
+  for i = 2, #b.hand do assert(b.hand[i - 1].rank >= b.hand[i].rank, "rank order") end
+end)
+
+-- ♠ Graveyard Shift enemies ----------------------------------------------------
+local function play_cards(b, list, target)
+  for _, c in ipairs(list) do table.insert(b.hand, c); b.selected[c.uid] = true end
+  b.target = target or 1
+  b:play()
+end
+
+test("shovelhead buries your best card and gives it back when it dies", function()
+  local run = Run.new(31)
+  local b = Battle.new(run, { { id = "shovelhead" } })
+  local e = b.enemies[1]
+  local buried = e.data.buried
+  assert(buried, "a card was buried")
+  for _, c in ipairs(b.hand) do assert(c ~= buried, "buried card left the hand"); assert(c.rank <= buried.rank) end
+  e.hp = 1
+  local n = #b.hand
+  play_cards(b, hand("2C"))
+  eq(b.state, "won")
+  local back = false
+  for _, c in ipairs(b.hand) do if c == buried then back = true end end
+  assert(back, "buried card is back in hand")
+end)
+
+test("tombstone effigy echoes part of your last hand", function()
+  local run = Run.new(32)
+  local b = Battle.new(run, { { id = "tombstone_effigy" } })
+  local e = b.enemies[1]
+  e.move_i = 2; b:plan_intent(e) -- next move: Echo
+  e.hp = 999
+  local hp = run.player.hp
+  play_cards(b, hand("10S 10H"))     -- pair: 20 x mult
+  local dmg = b.last_score.damage
+  eq(run.player.hp, hp - math.max(3, math.floor(dmg * 0.4)), "echo = 40% of the last hand")
+end)
+
+test("doomsday clock counts down on turns and discards, then strikes", function()
+  local run = Run.new(33)
+  local b = Battle.new(run, { { id = "doomsday_clock" } })
+  local e = b.enemies[1]
+  eq(e.data.count, 6, "starts at 6")
+  for i = 1, 3 do b.selected[b.hand[i].uid] = true end
+  b:discard()
+  eq(e.data.count, 3, "three discarded cards")
+  for i = 1, 3 do b.selected[b.hand[i].uid] = true end
+  b:discard()
+  eq(e.data.count, 0); eq(e.intent.name, "Midnight")
+  e.hp = 999
+  local hp = run.player.hp
+  play_cards(b, hand("2C"))
+  eq(run.player.hp, hp - 24, "midnight hits for 24")
+  eq(e.intent.name, nil, "back to ticking")
+end)
+
+test("tomb grub splits after a weak killing blow, not a strong one", function()
+  local run = Run.new(34)
+  local b = Battle.new(run, { { id = "tomb_grub" } })
+  b.enemies[1].hp = 2
+  play_cards(b, hand("2C"))
+  eq(#b:living(), 2, "split into two grublets")
+  eq(b:living()[1].hp, 14); eq(b.state, "player")
+  local b2 = Battle.new(Run.new(35), { { id = "tomb_grub" } })
+  play_cards(b2, hand("AS AH AD AC"))
+  eq(b2.state, "won", "a big hand kills it outright")
+end)
+
+test("coffin ace gets block from spades in your hand", function()
+  local run = Run.new(36)
+  local b = Battle.new(run, { { id = "coffin_ace" } })
+  local spades = 0
+  for _, c in ipairs(b.hand) do if c.suit == "spades" then spades = spades + 1 end end
+  eq(b.enemies[1].block, 4 * spades)
+end)
+
+test("lost soul takes half damage while faded", function()
+  local run = Run.new(37)
+  local b = Battle.new(run, { { id = "lost_soul" } })
+  local e = b.enemies[1]
+  e.data.faded = true; e.hp = 999
+  local ctx = b:score(hand("10S 10H"))
+  play_cards(b, hand("10S 10H"))
+  eq(999 - e.hp, math.floor(ctx.damage / 2))
+end)
+
 return function()
   local failed = 0
   for _, t in ipairs(tests) do
