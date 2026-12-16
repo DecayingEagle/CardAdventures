@@ -66,7 +66,7 @@ return function(api)
 
   -- Lost Soul: the ghost of a card. Every other turn it fades and only takes
   -- half damage, so time your big hands.
-  api.add_enemy{ id = "lost_soul", name = "Lost Soul", hp = 26, speed = 85,
+  api.add_enemy{ id = "lost_soul", floor = "spades", name = "Lost Soul", hp = 26, speed = 85,
     movement = "drift", color = { 0.95, 0.92, 0.88 }, glyph = "?",
     sprite = SPR .. "lost_soul.png",
     flavor = "It still remembers which hand it lost on.",
@@ -86,7 +86,7 @@ return function(api)
 
   -- Shovelhead: digs your best card out of your hand when the fight starts
   -- and buries it. Kill it to get the card back.
-  api.add_enemy{ id = "shovelhead", name = "Shovelhead", hp = 34, speed = 80,
+  api.add_enemy{ id = "shovelhead", floor = "spades", name = "Shovelhead", hp = 34, speed = 80,
     movement = "burrow", color = { 0.66, 0.67, 0.77 }, glyph = "S",
     sprite = SPR .. "shovelhead.png",
     flavor = "Buries the best card you hold. Dig it back up.",
@@ -116,7 +116,7 @@ return function(api)
     moves = { { type = "attack", amount = 7 }, { type = "block", amount = 5 }, { type = "attack", amount = 7 } } }
 
   -- Tombstone Effigy: engraves your last hand and throws part of it back.
-  api.add_enemy{ id = "tombstone_effigy", name = "Tombstone Effigy", hp = 40, speed = 55,
+  api.add_enemy{ id = "tombstone_effigy", floor = "spades", name = "Tombstone Effigy", hp = 40, speed = 55,
     movement = "creep", color = { 0.5, 0.42, 0.63 }, glyph = "T",
     sprite = SPR .. "tombstone_effigy.png",
     flavor = "Your last hand, carved in stone, comes back for you.",
@@ -147,7 +147,7 @@ return function(api)
     e.data.count = (e.data.count or CLOCK_START) - n
     if e.data.count <= 0 then e.data.count = 0; e.intent = MIDNIGHT end
   end
-  api.add_enemy{ id = "doomsday_clock", name = "Doomsday Clock", hp = 30, speed = 70,
+  api.add_enemy{ id = "doomsday_clock", floor = "spades", name = "Doomsday Clock", hp = 30, speed = 70,
     movement = "tick", color = { 0.93, 0.9, 0.87 }, glyph = "C",
     sprite = SPR .. "doomsday_clock.png",
     flavor = "Every turn, and every card you throw away, brings midnight closer.",
@@ -168,7 +168,7 @@ return function(api)
     end
     b:say("The Tomb Grub splits in two! (hit it harder)")
   end
-  api.add_enemy{ id = "tomb_grub", name = "Tomb Grub", hp = 28, speed = 60,
+  api.add_enemy{ id = "tomb_grub", floor = "spades", name = "Tomb Grub", hp = 28, speed = 60,
     movement = "wriggle", color = { 0.93, 0.9, 0.87 }, glyph = "G",
     sprite = SPR .. "tomb_grub.png",
     flavor = "Kill it with a hand weaker than its health and it splits in two.",
@@ -179,7 +179,7 @@ return function(api)
     moves = { { type = "attack", amount = 5 }, { type = "attack", amount = 3, times = 2 } } }
 
   -- Coffin Ace: hides in its coffin. Every spade in your hand gives it block.
-  api.add_enemy{ id = "coffin_ace", name = "Coffin Ace", hp = 45, speed = 75,
+  api.add_enemy{ id = "coffin_ace", floor = "spades", name = "Coffin Ace", hp = 45, speed = 75,
     movement = "lurker", color = { 0.38, 0.3, 0.48 }, glyph = "A",
     sprite = SPR .. "coffin_ace.png",
     flavor = "Every spade you hold is another nail in its coffin lid.",
@@ -192,4 +192,80 @@ return function(api)
       end
     end,
     moves = { { type = "attack", amount = 8 }, { type = "attack", amount = 5, times = 2 } } }
+
+  -- Boss: the Jack of Spades -------------------------------------------------
+  -- The House's night watchman. Swings his lantern, digs up Lost Souls to
+  -- fight for him and buries cards from your hand until he falls.
+  api.add_movement("stalk", function(e, dt, ctx)
+    local cycle = e.t % 1.8
+    if cycle < 1.2 then
+      local dx, dy = toward(e, ctx.player)
+      ctx.move(e, dx * e.speed * dt, dy * e.speed * dt)
+      e.anim_speed = 1
+    else
+      e.anim_speed = 0.4
+    end
+  end)
+
+  local function bury(b, e, n)
+    e.data.buried = e.data.buried or {}
+    for _ = 1, n do
+      if #b.hand == 0 then break end
+      local i = b.run.rng:random(#b.hand)
+      local c = table.remove(b.hand, i)
+      b.selected[c.uid] = nil
+      table.insert(e.data.buried, c)
+      b:say(("The Jack buries your %s"):format(api.cards.name(c)))
+    end
+  end
+
+  local function adds(b)
+    local n = 0
+    for _, o in ipairs(b:living()) do if o.data.summoned then n = n + 1 end end
+    return n
+  end
+
+  api.add_enemy{ id = "jack_of_spades", floor = "spades", boss = true, name = "Jack of Spades",
+    hp = 150, speed = 48, movement = "stalk", color = { 0.42, 0.34, 0.56 }, glyph = "J",
+    sprite = SPR .. "jack_of_spades.png",
+    flavor = "The House's gravedigger. What he buries stays buried until he does.",
+    status = function(b, e)
+      local out = {}
+      if e.data.buried and #e.data.buried > 0 then table.insert(out, "Buried " .. #e.data.buried) end
+      if e.data.enraged then table.insert(out, "Lantern lit") end
+      return #out > 0 and table.concat(out, "  ") or nil
+    end,
+    -- At half health his lantern flares up: +3 strength, once.
+    on_hand_played = function(b, e)
+      if not e.data.enraged and e.hp > 0 and e.hp <= e.max_hp / 2 then
+        e.data.enraged = true
+        e.strength = e.strength + 3
+        b:say("The Jack's lantern flares up: +3 strength")
+      end
+    end,
+    on_death = function(b, e)
+      for _, c in ipairs(e.data.buried or {}) do table.insert(b.hand, c) end
+      if e.data.buried and #e.data.buried > 0 then b:say("Your buried cards claw their way back") end
+      e.data.buried = {}
+      -- His Lost Souls go back to their graves with him.
+      for _, o in ipairs(b.enemies) do if o.data.summoned and o.hp > 0 then o.hp = 0 end end
+    end,
+    moves = {
+      { type = "attack", amount = 9, name = "Lantern Swing" },
+      { type = "special", name = "Exhume", color = "accent2",
+        label = function(b) return adds(b) < 2 and "Exhume" or "Block 12" end,
+        run = function(b, e)
+          if adds(b) < 2 then
+            b:add_enemy("lost_soul", nil, { data = { summoned = true } })
+            b:say("The Jack digs up a Lost Soul")
+          else
+            e.block = 12
+            b:say("The Jack leans on his shovel: block 12")
+          end
+        end },
+      { type = "special", name = "Bury", color = "accent",
+        label = function(b, e) return ("Bury 2  +  Attack %d"):format(4 + e.strength) end,
+        run = function(b, e) bury(b, e, 2); b:hurt_player(4 + e.strength, e) end },
+      { type = "attack", amount = 6, times = 2, name = "Shovel Slam" },
+    } }
 end

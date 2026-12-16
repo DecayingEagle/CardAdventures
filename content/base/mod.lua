@@ -129,5 +129,6 @@ return {
 
     -- Rooms --------------------------------------------------------------
     api.add_rooms_from("rooms")
+    api.add_rooms_from("rooms/spades") -- floor templates (header floor: spades)
   end,
 }

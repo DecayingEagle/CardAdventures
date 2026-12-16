@@ -95,4 +95,79 @@ function items.random(run, pool, kind, suit)
   return id
 end
 
+-- Picks an item for a pedestal: passives mostly, sometimes an active.
+local function pedestal_item(run, pool, suit)
+  local kind = run.rng:random() < 0.7 and "passive" or "active"
+  return items.random(run, pool, kind, suit) or items.random(run, pool, kind == "passive" and "active" or "passive", suit)
+end
+
+-- Fills a room's item slots ({x, y} tiles) with pickups for its type.
+-- A pickup is { x, y, kind = "item"|"key"|"heal"|"card_pack"|"gold", id, price, amount }.
+function items.stock(run, room_type, slots, suit)
+  local b = registry.balance
+  local prices = b.shop_prices or {}
+  local out = {}
+  local function put(i, p)
+    if not slots[i] or not p then return end
+    p.x, p.y = slots[i].x, slots[i].y
+    table.insert(out, p)
+  end
+  local function item(id, price) return id and { kind = "item", id = id, price = price } end
+  if room_type == "treasure" then
+    put(1, item(pedestal_item(run, "treasure", suit)))
+  elseif room_type == "shop" then
+    put(1, item(items.random(run, "shop", "passive", suit), prices.passive))
+    put(2, item(items.random(run, "shop", "active", suit), prices.active))
+    put(3, item(items.random(run, "shop", "consumable", suit), prices.consumable))
+    put(4, { kind = "key", price = prices.key })
+    put(5, { kind = "heal", amount = b.shop_heal or 15, price = prices.heal })
+    put(6, { kind = "card_pack", price = prices.card_pack })
+  elseif room_type == "secret" then
+    put(1, item(items.random(run, "secret", "consumable", suit)))
+    local g = b.secret_gold or { 10, 25 }
+    put(2, { kind = "gold", amount = run.rng:random(g[1], g[2]) })
+  end
+  return out
+end
+
+-- Tries to take a pickup. Returns ok, message, and a pickup to leave in its
+-- place (the active item you swapped out), if any. Card packs return
+-- ok, msg, nil, "card_pack" so the room can open the card choice.
+function items.take(run, p)
+  local pl = run.player
+  if p.price and pl.gold < p.price then return false, ("Costs %d gold"):format(p.price) end
+  local msg, swap, extra
+  if p.kind == "item" then
+    local ok, m, old = items.give(run, p.id)
+    if not ok then return false, m end
+    msg = m
+    if old then swap = { kind = "item", id = old, x = p.x, y = p.y } end
+  elseif p.kind == "key" then
+    pl.keys = pl.keys + 1; msg = "Key"
+  elseif p.kind == "heal" then
+    if pl.hp >= pl.max_hp then return false, "You're already at full health" end
+    run:heal(p.amount); msg = ("Healed %d"):format(p.amount)
+  elseif p.kind == "gold" then
+    pl.gold = pl.gold + p.amount; msg = ("+%d gold"):format(p.amount)
+  elseif p.kind == "card_pack" then
+    msg, extra = "Card pack", "card_pack"
+  end
+  if p.price then pl.gold = pl.gold - p.price; msg = msg .. (" (-%d gold)"):format(p.price) end
+  return true, msg, swap, extra
+end
+
+-- Name and description lines for a pickup (tooltips).
+function items.describe(p)
+  if p.kind == "item" then
+    local def = registry.items[p.id]
+    local kind = def.kind == "active" and ("Active, Q, recharges in %d rooms"):format(def.charge or 1)
+      or def.kind == "consumable" and "Omen card, E, one use" or "Passive"
+    return { def.name, def.description or "", kind }
+  elseif p.kind == "key" then return { "Grave Key", "Opens a locked door" }
+  elseif p.kind == "heal" then return { "Funeral Wreath", ("Heal %d"):format(p.amount) }
+  elseif p.kind == "card_pack" then return { "Card Pack", "Choose 1 of 3 cards for your deck" }
+  elseif p.kind == "gold" then return { "Grave Goods", ("%d gold"):format(p.amount) } end
+  return { "?" }
+end
+
 return items

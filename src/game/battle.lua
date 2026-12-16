@@ -74,6 +74,8 @@ end
 function Battle:add_enemy(id, hp, extra)
   local e = self:new_enemy(id, hp, extra)
   e.flash = 0.3
+  -- Summoned during the enemies' turn: it starts acting next turn.
+  e.fresh = self.enemies_acting
   return e
 end
 
@@ -111,7 +113,7 @@ end
 function Battle:intent_text(e)
   local m = e.intent
   if m.type == "attack" then
-    return ("Attack %d%s"):format(m.amount + e.strength, (m.times or 1) > 1 and (" x" .. m.times) or ""), "bad"
+    return ("%s %d%s"):format(m.name or "Attack", m.amount + e.strength, (m.times or 1) > 1 and (" x" .. m.times) or ""), "bad"
   elseif m.type == "block" then return ("Block %d"):format(m.amount), "accent2"
   elseif m.type == "buff" then return ("+%d strength"):format(m.amount), "gold"
   elseif m.type == "special" then return m.label and m.label(self, e) or (m.name or "???"), m.color or "accent" end
@@ -320,8 +322,11 @@ function Battle:enemy_turn()
   end
   self:resolve_deaths()
   if self:check_end() then return end
+  self.enemies_acting = true
   for _, e in ipairs(self.enemies) do
-    if e.hp > 0 and e.skip_turn then
+    if e.fresh then
+      e.fresh = nil
+    elseif e.hp > 0 and e.skip_turn then
       e.skip_turn = false
       e.block = 0
       self:say(e.name .. " is frozen in time")
@@ -347,6 +352,8 @@ function Battle:enemy_turn()
       self:plan_intent(e)
     end
   end
+  self.enemies_acting = false
+  self:resolve_deaths()
   if self:check_end() then return end
   self.turn = self.turn + 1
   self:draw_to_full()

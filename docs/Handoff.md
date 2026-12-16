@@ -23,40 +23,39 @@ Lena starts a fresh thread per milestone to save tokens. Read this first, then
 - Themed UI and fonts.
 - 23 tests pass: `xvfb-run -a love . --test`. Screenshots: `love . --shot NAME OUT --size WxH` (setups are in `src/dev/shots.lua`).
 
-## Floor 1: in progress (approved by Lena)
+## Floor 1: playable (built 2026-12-16)
 
-Scope: a seeded Isaac-style floor with normal, treasure (locked), shop, secret and boss rooms; keys and locked doors; passive items; active items (recharge by clearing rooms, Q); consumable "Omen" cards (E, 2 slots); a minimap; the Jack of Spades boss; and a Hermes job for bulk room layouts.
+A new run (`love .`) deals you into a seeded ♠ floor: start room, ~10 normal
+rooms, a locked treasure room (start with 1 key; rooms drop keys 15%), a
+shop, a secret room behind a cracked wall (throw a card at it) and the boss
+room. F1 still reaches the debug hub ("Debug hub run") and has Floor cheats
+(reveal map, +1 key, go to any room, give any item).
 
-**Written but not wired up yet (committed, tests pass):**
-- `src/game/floor.lua`: `floor.layout(rng, opts)` makes the grid. Dead ends become boss (farthest), treasure and shop, plus a secret cell touching 2 or more rooms. `floor.generate(rng, {suit, depth, size, enemy_pool, boss})` picks templates (rooms with header `floor: spades` or `any` and a matching `type:`), links the doors, walls up unused doors, and sets door `kind` = `secret` / `locked` / `boss`. Outside a secret room, its door tile is `secret_door`.
-- `src/game/items.lua`: `emit`, `give`, `room_cleared` (charges the active item), `use_active`, `use_consumable`, `random(run, pool, kind, suit)`.
-- Battle hooks in `src/game/battle.lua`: `items.emit` for `on_battle_start`, `on_score`, `on_enemy_death`, `on_hand_played` and `on_battle_won`. Also `Battle:use_active()`, `Battle:use_consumable(i)`, `Battle:conjure(card)`, `b.next_mult`, and `e.skip_turn`.
-- `content/base/items_spades.lua` defines:
-  - 8 passives: Dead Man's Hand, Knucklebones, Black Lily, Grave Dirt, Undertaker's Ledger, Ghost Candle, Coffin Nail, Night Lantern
-  - 3 actives: Gravedigger's Shovel, Stopped Watch, Funeral Bell
-  - 4 consumables: Ace in the Hole, Seance, Last Rites, Grave Robbery
-- Run state: `run.items`, `run.active = {id, charge}`, `run.consumables`, `run.player.keys`. Balance values for floors, keys and the shop are in `content/base/balance.lua`.
-- Input: `use_active` (Q / LB) and `use_consumable` (E / LT).
+- `game.new_floor(depth)` builds `run.floor`; `game.room_def(id)` checks the floor first.
+- Rooms: `content/base/rooms/spades/*.room` (15 templates, `I` = item slot).
+  Doors: `kind` locked/boss/secret; unlocks are stored in `run.floor.unlocked`.
+- Pickups: `items.stock(run, room_type, slots, suit)` and `items.take(run, p)`.
+  Treasure = 1 passive/active; shop = passive, active, omen, key, heal, card
+  pack; secret = omen + gold. Picking up an active drops the old one.
+- HUD (`src/ui/items_hud.lua`): active + charge pips, 2 omen pockets,
+  passives, hover tooltips; in rooms it sits in the left margin, minimap on
+  the right (secret room hidden until found).
+- Jack of Spades (`jack_of_spades`, 150 HP): Lantern Swing 9, Exhume (Lost
+  Soul, max 2, else block 12), Bury 2 cards + 4 damage, Shovel Slam 6x2;
+  +3 strength once at half HP. Beating him: boss gold, then the
+  "Graveyard Shift" floor cleared screen (`src/scenes/floor_cleared.lua`).
+- Sprites: `tools/make_sprites_floor1.py` (item icons, pickups, pedestal,
+  locked/boss doors, cracked wall, the Jack).
+- 30 tests pass. Shots: `floor`, `floor_map`, `treasure`, `shop`,
+  `boss_room`, `boss`, `floor_cleared` (use `--seed N`).
 
-**Still to do:**
-1. **Room templates:** move or add them under `content/base/rooms/spades/` and call `add_rooms_from` for that folder. Give each template doors centred on all 4 sides, a `floor: spades` header, and a `type:` of normal/start/treasure/shop/secret/boss. Add an `I` tile for item slots (the parser needs it: floor tile plus `room.slots`).
-2. **Game flow:** `game.new_run(seed)` with no start room should generate floor 1 (`run.floor`). `game.room_def(id)` should check `run.floor.rooms` first, then the registry. `Room.new` should use it, and the debug hub stays reachable from F1. Add `floor = "spades"` to the ♠ enemies to build `enemy_pool`.
-3. **Room scene** (`src/scenes/room.lua`):
-   - Secret doors: break `secret_door` with a throw and it becomes `door`.
-   - Locked doors: walk in with a key to unlock both sides; store it in `run.floor.unlocked`.
-   - Boss door look.
-   - Pickups on `I` slots, kept in room state: treasure gives 1 passive; shop has passive/active/consumable/key/heal/card pack with prices from `balance.shop_prices`; secret gives a consumable plus gold. Walk over a pickup to take or buy it.
-   - Cleared rooms sometimes drop a key and call `items.room_cleared`.
-   - Q/E in rooms for `use_in = "room"/"any"`.
-4. **Battle scene:** Q/E actions, plus a HUD row for passive icons, the active item and charge, and the consumables.
-5. **Minimap:** top-right margin of the room view. Show visited rooms and their known neighbours; the secret room only once found.
-6. **Jack of Spades boss** (planned): HP ~150, sprite ~30x30 drawn at battle scale 2.
-   - Moves: Lantern Swing (attack 9), Exhume (summon a Lost Soul, up to 2 adds), Bury (takes 2 random hand cards until he dies), Shovel Slam (6x2).
-   - At 50% HP he gains +3 strength once.
-   - Winning shows a "floor cleared" screen. Floor 2 isn't built yet.
-7. **Sprites** in `tools/make_sprites.py`: 16x16 item icons (`assets/sprites/items/*.png`, plus `omen.png` for consumables), key, pedestal, locked/boss/secret door variants, and the Jack.
-8. **Hermes job** `hermes/jobs/02-rooms.md`: ask for ASCII room templates in the `.room` format (`docs/Rooms.md`). Lena runs `bash hermes/run.sh` in tmux (session `cardadv-hermes`); output lands in `hermes/out/` (git-ignored) for review.
-9. Tests for the generator (same seed gives the same floor; boss is farthest; all doors link both ways), keys and locks, items and pickups. Then screenshots and sync.
+**Hermes rooms:** Lena runs `bash hermes/run.sh 02-rooms` (tmux session
+`cardadv-hermes`). Then `python3 tools/import_rooms.py` checks the output
+and saves valid rooms as `content/base/rooms/spades/hermes_NN.room`. Review
+them (screenshots) before committing.
+
+**Next:** playtest feedback from Lena, then the scope session (full feature
+list) before building floor 2.
 
 ## Working with Lena
 
@@ -66,15 +65,17 @@ Scope: a seeded Isaac-style floor with normal, treasure (locked), shop, secret a
 
 ## Syncing to Lena's folder (`/home/lena/CardAdventures` on her desktop "cachyos")
 
-Her machine can't reach GitHub, so after pushing branch `claude/project-thread-gzdiu9`:
+Her machine can't reach GitHub, so after pushing your branch (her checkout
+stays on `claude/project-thread-gzdiu9` and fast-forwards to it):
 
 ```
-git bundle create /mnt/project-files/sync/repo.bundle origin/master claude/project-thread-gzdiu9
+git bundle create /mnt/project-files/sync/repo.bundle origin/master <branch>
 ```
 1. `device_commit_files` the bundle to `/home/lena/CardAdventures/claude-sync.bundle` with force (the tool can't write into `.git`).
 2. Then in `device_bash`:
 ```
-cd ~/mnt/CardAdventures && git fetch -q claude-sync.bundle "refs/remotes/origin/master:refs/remotes/origin/master" "refs/heads/claude/project-thread-gzdiu9:refs/remotes/origin/claude/project-thread-gzdiu9" && rm claude-sync.bundle && git merge -q --ff-only origin/claude/project-thread-gzdiu9
+cd ~/mnt/CardAdventures && git fetch -q claude-sync.bundle "refs/remotes/origin/master:refs/remotes/origin/master" "refs/heads/<branch>:refs/remotes/origin/<branch>" && rm claude-sync.bundle && git merge -q --ff-only origin/<branch>
 ```
 
-Removing the bundle needs `device_request_delete_permission` once per session. PR #2 (draft) holds all work since PR #1.
+Removing the bundle needs `device_request_delete_permission` once per session. PR #2 (draft) holds the floor 1 groundwork; floor 1 itself is on branch
+`claude/project-thread-sjfhgf` (its own draft PR, which includes #2).

@@ -8,6 +8,7 @@ local util = require("src.core.util")
 local ui = require("src.ui.draw")
 local cards = require("src.game.cards")
 local Battle = require("src.game.battle")
+local hud = require("src.ui.items_hud")
 
 local P = screen.px
 local lg = love.graphics
@@ -176,6 +177,8 @@ function Scene:action(name)
     if b.hand[n] then b:toggle(b.hand[n]) end
   elseif name == "confirm" or name == "throw" then self:play()
   elseif name == "discard" then b:discard()
+  elseif name == "use_active" then b:use_active()
+  elseif name == "use_consumable" then b:use_consumable(1)
   elseif name == "next_target" then
     for step = 1, #b.enemies do
       local i = (b.target + step - 1) % #b.enemies + 1
@@ -208,6 +211,7 @@ function Scene:draw()
   local pl = b.player
   ui.bar(P(8), P(8), P(140), P(14), pl.hp, pl.max_hp, "bad", ("HP %d/%d"):format(pl.hp, pl.max_hp))
   ui.text(("Gold %d"):format(pl.gold), P(156), P(9), "med", "gold")
+  self.item_areas = hud.bar(self.game.run, P(214), P(7), 16)
   ui.text(("Turn %d"):format(b.turn), 0, P(9), "med", "dim", "right", screen.w - P(8))
 
   -- Enemies.
@@ -224,11 +228,14 @@ function Scene:draw()
       ui.text(it, x, y + P(4), "med", col, "center", w)
       local shake = e.flash > 0 and math.sin(self.t * 80) * P(2) or 0
       local lunge = e.acting > 0 and math.sin(e.acting / 0.4 * math.pi) * P(10) or 0
+      -- Big sprites (bosses) sit a little lower so the intent stays readable.
+      local _, fh = require("src.ui.sprites").size(e.def.sprite or "")
+      local low = fh and fh > 24 and P(6) or 0
       ui.color({ 0, 0, 0 }, 0.3)
-      lg.ellipse("fill", math.floor(x + w / 2), y + P(70), P(18), P(4))
-      ui.enemy(e.def, x + w / 2 + shake, y + P(72) + lunge, 2, self.t + i * 0.37, e.flash)
-      ui.text(e.name, x, y + P(74), "name", "text", "center", w)
-      ui.bar(x + P(8), y + P(92), w - P(16), P(10), e.hp, e.max_hp, "bad", ("%d/%d"):format(e.hp, e.max_hp))
+      lg.ellipse("fill", math.floor(x + w / 2), y + P(70) + low, P(18), P(4))
+      ui.enemy(e.def, x + w / 2 + shake, y + P(72) + low + lunge, 2, self.t + i * 0.37, e.flash)
+      ui.text(e.name, x, y + P(74) + low, "name", "text", "center", w)
+      ui.bar(x + P(8), y + P(92) + low / 2, w - P(16), P(10), e.hp, e.max_hp, "bad", ("%d/%d"):format(e.hp, e.max_hp))
       local status = {}
       if e.block > 0 then table.insert(status, "Block " .. e.block) end
       if e.poison_turns > 0 then table.insert(status, ("Poison %d (%d)"):format(e.poison, e.poison_turns)) end
@@ -317,7 +324,8 @@ function Scene:draw()
   end
   lg.pop()
 
-  ui.text("1-0 select   Enter play   X discard   Tab target   I deck   F3 win   F4 leave", P(8), screen.h - P(12), "small", "dim")
+  hud.tooltip(self.item_areas)
+  ui.text("1-0 select   Enter play   X discard   Tab target   Q active   E omen   I deck   F3 win   F4 leave", P(8), screen.h - P(12), "small", "dim")
 
   if self.banner_t > 0 and b.state == "player" then
     local a = math.min(1, self.banner_t / 0.4)

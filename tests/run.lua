@@ -315,6 +315,191 @@ test("lost soul takes half damage while faded", function()
   eq(999 - e.hp, math.floor(ctx.damage / 2))
 end)
 
+-- Floor 1 -------------------------------------------------------------------
+
+local function floor_run(seed)
+  local scenes = require("src.core.scenes")
+  local game = require("src.game.game")
+  game.new_run(seed)
+  return game, scenes
+end
+
+local function room_of_type(f, t)
+  for id, r in pairs(f.rooms) do if r.cell.type == t then return id, r end end
+end
+
+test("floor generator: same seed, same floor; boss farthest; doors link both ways", function()
+  local floor = require("src.game.floor")
+  local RNG = require("src.core.rng")
+  for seed = 1, 25 do
+    local a = floor.generate(RNG.new(seed), { suit = "spades", size = 10, enemy_pool = { "lost_soul" }, boss = "jack_of_spades" })
+    local b = floor.generate(RNG.new(seed), { suit = "spades", size = 10, enemy_pool = { "lost_soul" }, boss = "jack_of_spades" })
+    local n, types, boss_dist, max_dist = 0, {}, nil, 0
+    for id, r in pairs(a.rooms) do
+      n = n + 1
+      eq(b.rooms[id] and b.rooms[id].template, r.template, "same template for " .. id)
+      types[r.cell.type] = (types[r.cell.type] or 0) + 1
+      if r.cell.type == "boss" then boss_dist = r.cell.dist end
+      if r.cell.type ~= "secret" then max_dist = math.max(max_dist, r.cell.dist) end
+      for _, d in ipairs(r.doors) do
+        local other = a.rooms[d.target]
+        assert(other, id .. " links to a missing room")
+        local back = false
+        for _, d2 in ipairs(other.doors) do if d2.target == id then back = true end end
+        assert(back, id .. " -> " .. d.target .. " has no door back")
+      end
+      if r.cell.type == "boss" then eq(r.spawns[1].enemy, "jack_of_spades", "boss spawn") end
+    end
+    eq(types.start, 1); eq(types.boss, 1); eq(types.treasure, 1); eq(types.shop, 1)
+    eq(boss_dist, max_dist, "boss is the farthest room (seed " .. seed .. ")")
+  end
+end)
+
+test("a new run deals you into floor 1's start room", function()
+  local game, scenes = floor_run(77)
+  local top = scenes.top()
+  eq(top.def.type, "start")
+  assert(game.run.floor.visited[top.def.id], "start room visited")
+  assert(top.state.cleared, "start room has no enemies")
+  for _, e in ipairs(registry.list("enemies")) do
+    if e.floor == "spades" and not e.boss then assert(e.speed, e.id) end
+  end
+  scenes.draw() -- HUD, minimap and item bar draw without errors
+end)
+
+test("treasure door needs a key; one key opens it from both sides", function()
+  local game, scenes = floor_run(78)
+  local f = game.run.floor
+  local tid = room_of_type(f, "treasure")
+  local outside, door
+  for id, r in pairs(f.rooms) do
+    for _, d in ipairs(r.doors) do if d.target == tid then outside, door = id, d end end
+  end
+  assert(door and door.kind == "locked", "door into the treasure room is locked")
+  game.enter_room(outside)
+  local room = scenes.top()
+  room.state.cleared = true
+  assert(not room:door_open(door), "closed without a key")
+  game.run.player.keys = 0
+  room.player.x, room.player.y = (door.x - 0.5) * room.T, (door.y - 0.5) * room.T
+  local step = ({ north = { 0, 1 }, south = { 0, -1 }, east = { -1, 0 }, west = { 1, 0 } })[door.dir]
+  -- Pressed up against the door, as if walking into it.
+  local gap = room.T / 2 + room.player.r + 1
+  room.player.x, room.player.y = room.player.x + step[1] * gap, room.player.y + step[2] * gap
+  room:try_unlock()
+  assert(not room:door_open(door), "still locked with no key")
+  game.run.player.keys = 1
+  room:try_unlock()
+  eq(game.run.player.keys, 0, "key used")
+  assert(room:door_open(door), "unlocked")
+  game.enter_room(tid, door.dir)
+  local inside = scenes.top()
+  eq(#inside.state.pickups, 1, "one item on the pedestal")
+  game.new_run()
+end)
+
+test("secret room: hidden on the map until a throw cracks the wall", function()
+  for seed = 80, 120 do
+    local game, scenes = floor_run(seed)
+    local f = game.run.floor
+    local sid = room_of_type(f, "secret")
+    if sid then
+      local outside, door
+      for id, r in pairs(f.rooms) do
+        for _, d in ipairs(r.doors) do if d.target == sid then outside, door = id, d end end
+      end
+      game.enter_room(outside)
+      local room = scenes.top()
+      eq(room.state.tiles[door.y][door.x], "secret_door")
+      room.state.cleared = true
+      room:open_secret_door(door.x, door.y)
+      eq(room.state.tiles[door.y][door.x], "door")
+      assert(f.found[sid], "found")
+      assert(room:door_open(door), "walk-through after cracking it")
+      scenes.draw()
+      game.new_run()
+      return
+    end
+  end
+  error("no secret room in 40 seeds")
+end)
+
+test("items: shop prices, active swap, omens, charge on room clear", function()
+  local items = require("src.game.items")
+  local run = Run.new(90)
+  local shop = items.stock(run, "shop", { { x = 1, y = 1 }, { x = 2, y = 1 }, { x = 3, y = 1 }, { x = 4, y = 1 }, { x = 5, y = 1 }, { x = 6, y = 1 } }, "spades")
+  eq(#shop, 6, "six things for sale")
+  run.player.gold = 0
+  eq(items.take(run, shop[4]), false, "can't afford a key")
+  run.player.gold = 100
+  local keys = run.player.keys
+  assert(items.take(run, shop[4])); eq(run.player.keys, keys + 1)
+  eq(run.player.gold, 100 - registry.balance.shop_prices.key)
+  -- Holding one active and picking up another leaves the old one behind.
+  items.give(run, "funeral_bell")
+  local ok, _, swap = items.take(run, { kind = "item", id = "stopped_watch", x = 3, y = 3 })
+  assert(ok); eq(run.active.id, "stopped_watch"); eq(swap.id, "funeral_bell")
+  -- Charge: a fresh active is full; using it empties it; rooms refill it.
+  local b = Battle.new(run, { { id = "card_shark" } })
+  b:use_active()
+  eq(run.active.charge, 0); assert(b.enemies[1].skip_turn, "watch stops time")
+  for _ = 1, 4 do items.room_cleared(run) end
+  eq(run.active.charge, registry.items.stopped_watch.charge)
+  -- Omens: two pockets.
+  assert(items.give(run, "last_rites")); assert(items.give(run, "seance"))
+  eq(items.give(run, "grave_robbery"), false, "pockets full")
+  b:use_consumable(1)
+  eq(b.next_mult, 2, "last rites doubles the next hand")
+  eq(#run.consumables, 1)
+  -- Passives hook into scoring.
+  items.give(run, "knucklebones")
+  local ctx = b:score(hand("9S 9H"))
+  eq(ctx.mult, (registry.balance.hand_mults.pair + 2) * 2)
+end)
+
+test("jack of spades: buries cards, digs up souls, flares at half health", function()
+  local run = Run.new(91)
+  local b = Battle.new(run, { { id = "jack_of_spades" } }, { boss = true })
+  local jack = b.enemies[1]
+  local before = #b.hand
+  local bury = jack.def.moves[3]
+  bury.run(b, jack)
+  eq(#b.hand, before - 2, "two cards buried"); eq(#jack.data.buried, 2)
+  local exhume = jack.def.moves[2]
+  b.enemies_acting = true
+  exhume.run(b, jack); exhume.run(b, jack); exhume.run(b, jack)
+  b.enemies_acting = false
+  eq(#b.enemies, 3, "at most two Lost Souls"); eq(jack.block, 12, "third exhume blocks instead")
+  assert(b.enemies[2].fresh, "a summoned soul waits a turn")
+  jack.hp = 70
+  b:hook(jack, "on_hand_played", {})
+  eq(jack.strength, 3); b:hook(jack, "on_hand_played", {}); eq(jack.strength, 3, "only once")
+  jack.hp = 0
+  b:resolve_deaths()
+  eq(#jack.data.buried, 0, "cards come back")
+  eq(#b:living(), 0, "his souls fall with him")
+end)
+
+test("beating the boss room shows the reward, then floor cleared", function()
+  local game, scenes = floor_run(92)
+  local bid = room_of_type(game.run.floor, "boss")
+  game.enter_room(bid)
+  local room = scenes.top()
+  eq(#room:living(), 1)
+  room:begin_battle({})
+  local top = scenes.top()
+  assert(top.battle and top.battle.is_boss, "boss battle")
+  top:action("debug_win")
+  for _ = 1, 90 do scenes.update(1 / 60) end
+  top = scenes.top()
+  assert(top.choices, "reward first")
+  top:action("select_1")
+  top = scenes.top()
+  assert(top.rooms, "floor cleared screen")
+  scenes.draw()
+  game.new_run()
+end)
+
 return function()
   local failed = 0
   for _, t in ipairs(tests) do

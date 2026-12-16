@@ -8,6 +8,8 @@ local util = require("src.core.util")
 local ui = require("src.ui.draw")
 local sprites = require("src.ui.sprites")
 local input = require("src.core.input")
+local items = require("src.game.items")
+local hud = require("src.ui.items_hud")
 
 local P = screen.px
 local lg = love.graphics
@@ -15,7 +17,7 @@ local lg = love.graphics
 local Room = {}
 Room.__index = Room
 
-local SOLID = { wall = true, rock = true, secret = true, door = true }
+local SOLID = { wall = true, rock = true, secret = true, door = true, secret_door = true }
 local OPPOSITE = { north = "south", south = "north", east = "west", west = "east" }
 local DIR_STEP = { north = { 0, 1 }, south = { 0, -1 }, east = { -1, 0 }, west = { 1, 0 } }
 
@@ -31,6 +33,7 @@ local function room_state(run, def)
     end
   end
   st.cleared = #st.enemies == 0
+  st.pickups = items.stock(run, def.type, def.slots or {}, run.floor and run.floor.suit)
   run.room_states[def.id] = st
   return st
 end
@@ -38,7 +41,7 @@ end
 function Room.new(game, id, from_dir)
   local self = setmetatable({}, Room)
   self.game, self.run = game, game.run
-  self.def = registry.get("rooms", id)
+  self.def = game.room_def(id)
   self.state = room_state(self.run, self.def)
   self.T = P(32)
   self.ox = math.floor((screen.w - self.def.w * self.T) / 2)
@@ -62,7 +65,7 @@ function Room.new(game, id, from_dir)
   self.player = { x = (sx - 0.5) * self.T, y = (sy - 0.5) * self.T, r = self.T * 0.3, face = 1 }
   for _, e in ipairs(self.state.enemies) do
     e.x, e.y, e.t, e.speed, e.flash = (e.sx - 0.5) * self.T, (e.sy - 0.5) * self.T, 0, e.def.speed, 0
-    e.r = self.T * 0.32
+    e.r = self.T * (e.def.boss and 0.45 or 0.32)
   end
   return self
 end
@@ -81,15 +84,77 @@ function Room:door_at(tx, ty)
   end
 end
 
+-- Locked doors are unlocked for both rooms at once, so key them by the pair.
+function Room:lock_key(d)
+  local a, b = self.def.id, d.target
+  if a > b then a, b = b, a end
+  return a .. "|" .. b
+end
+
+function Room:door_open(d)
+  if not (d and d.target and self.state.cleared) then return false end
+  if d.kind == "locked" then
+    local f = self.run.floor
+    return f and f.unlocked[self:lock_key(d)] or false
+  end
+  return true
+end
+
 function Room:blocked(px, py, r)
   for _, c in ipairs({ { -r, -r }, { r, -r }, { -r, r }, { r, r } }) do
     local tile, tx, ty = self:tile_at(px + c[1], py + c[2])
     if SOLID[tile] then
       local d = tile == "door" and self:door_at(tx, ty)
-      if not (d and d.target and self.state.cleared) then return true end
+      if not self:door_open(d) then return true end
     end
   end
   return false
+end
+
+-- Walking into a locked door with a key opens it.
+function Room:try_unlock()
+  if not self.state.cleared then return end
+  local p, r = self.player, self.player.r + 3
+  for _, c in ipairs({ { -r, 0 }, { r, 0 }, { 0, -r }, { 0, r } }) do
+    local tile, tx, ty = self:tile_at(p.x + c[1], p.y + c[2])
+    local d = tile == "door" and self:door_at(tx, ty)
+    if d and d.kind == "locked" and not self:door_open(d) then
+      local pl = self.run.player
+      if pl.keys > 0 then
+        pl.keys = pl.keys - 1
+        self.run.floor.unlocked[self:lock_key(d)] = true
+        self:burst((tx - 0.5) * self.T, (ty - 0.5) * self.T, ui.colors.gold)
+        self:say("Unlocked with a Grave Key")
+      elseif (self.message_t or 0) <= 0 then
+        self:say("Locked. You need a Grave Key")
+      end
+      return
+    end
+  end
+end
+
+-- Walking onto a pickup takes it (or buys it, in the shop).
+function Room:touch_pickups()
+  local p = self.player
+  for i = #self.state.pickups, 1, -1 do
+    local q = self.state.pickups[i]
+    local qx, qy = (q.x - 0.5) * self.T, (q.y - 0.5) * self.T
+    local near = (qx - p.x) ^ 2 + (qy - p.y) ^ 2 < (self.T * 0.55) ^ 2
+    if near and not q.touching then
+      q.touching = true
+      local ok, msg, swap, extra = items.take(self.run, q)
+      self:say(msg)
+      if ok then
+        table.remove(self.state.pickups, i)
+        self:burst(qx, qy, ui.colors.accent)
+        if swap then swap.touching = true; table.insert(self.state.pickups, swap) end
+        if extra == "card_pack" then self.game.show_reward(0, nil, { title = "Card pack" }) end
+        registry.emit("pickup", self, q)
+      end
+    elseif not near then
+      q.touching = false
+    end
+  end
 end
 
 -- Moves a body with wall collision, one axis at a time.
@@ -122,11 +187,14 @@ function Room:update(dt)
     self:throw(self.player.x + tx * 100, self.player.y + ty * 100)
   end
 
+  self:try_unlock()
+  self:touch_pickups()
+
   -- Walking into an open door leaves the room.
   local tile, tx, ty = self:tile_at(self.player.x, self.player.y)
   if tile == "door" then
     local d = self:door_at(tx, ty)
-    if d and d.target and self.state.cleared then
+    if self:door_open(d) then
       self.game.enter_room(d.target, d.dir)
       return
     end
@@ -168,6 +236,7 @@ function Room:update(dt)
       local t, tx2, ty2 = self:tile_at(p.x, p.y)
       if SOLID[t] then
         if t == "secret" then self:break_secret(tx2, ty2) end
+        if t == "secret_door" then self:open_secret_door(tx2, ty2) end
         self:burst(p.x, p.y, ui.colors.card)
         hit = true
       end
@@ -212,6 +281,16 @@ function Room:break_secret(tx, ty)
   registry.emit("secret_found", self, tx, ty)
 end
 
+-- A cracked wall hides the secret room: a thrown card knocks it open.
+function Room:open_secret_door(tx, ty)
+  self.state.tiles[ty][tx] = "door"
+  local d = self:door_at(tx, ty)
+  if d and self.run.floor then self.run.floor.found[d.target] = true end
+  self:burst((tx - 0.5) * self.T, (ty - 0.5) * self.T, ui.colors.gold)
+  self:say("The wall crumbles: a secret room!")
+  registry.emit("secret_room_found", self, d)
+end
+
 -- Before a room is cleared you get one opening throw: a hit starts the
 -- fight with the Upper Hand. After clearing, throws are free (for secrets).
 function Room:throw(tx, ty)
@@ -234,13 +313,35 @@ function Room:throw(tx, ty)
   table.insert(self.projectiles, { x = self.player.x, y = self.player.y, vx = dx / len * s, vy = dy / len * s, spin = 0 })
 end
 
+-- The floor tile closest to tx, ty (for dropping things).
+function Room:free_tile_near(tx, ty)
+  for r = 0, 6 do
+    for dy = -r, r do
+      for dx = -r, r do
+        local row = self.state.tiles[ty + dy]
+        if row and row[tx + dx] == "floor" then return tx + dx, ty + dy end
+      end
+    end
+  end
+  return tx, ty
+end
+
 function Room:clear(reward)
   self.state.cleared = true
   registry.emit("room_cleared", self)
-  if reward then
-    local b = registry.balance
-    self.game.show_reward(self.run.rng:random(b.reward_gold[1], b.reward_gold[2]))
+  if not reward then return end
+  local b = registry.balance
+  items.room_cleared(self.run)
+  if self.def.type == "boss" then
+    self.game.show_reward(b.boss_gold or 30, function() self.game.floor_cleared() end)
+    return
   end
+  -- Sometimes a Grave Key falls out of the last enemy.
+  if self.run.floor and self.run.rng:random() < (b.room_key_chance or 0) then
+    local cx, cy = self:free_tile_near(math.ceil(self.def.w / 2), math.ceil(self.def.h / 2))
+    table.insert(self.state.pickups, { kind = "key", x = cx, y = cy, touching = true })
+  end
+  self.game.show_reward(self.run.rng:random(b.reward_gold[1], b.reward_gold[2]))
 end
 
 function Room:begin_battle(opts)
@@ -271,7 +372,12 @@ function Room:mousepressed(x, y, button)
 end
 
 function Room:action(name)
-  if name == "throw" then
+  if name == "use_active" or name == "use_consumable" then
+    local ok, msg
+    if name == "use_active" then ok, msg = items.use_active(self.run, "room", self)
+    else ok, msg = items.use_consumable(self.run, 1, "room", self) end
+    self:say(ok and ("Used " .. msg) or msg)
+  elseif name == "throw" then
     -- Throw at the nearest enemy, or straight ahead.
     local best, bd
     for _, e in ipairs(self:living()) do
@@ -287,6 +393,7 @@ end
 
 local TILES = "assets/sprites/tiles/"
 local DOOR_ROT = { north = 0, east = math.pi / 2, south = math.pi, west = -math.pi / 2 }
+local DOOR_SHEET = { locked = "door_locked.png", boss = "door_boss.png" }
 
 -- Stable per-tile pseudo-random number, so variants don't flicker.
 local function tile_hash(tx, ty)
@@ -296,7 +403,7 @@ end
 function Room:draw_tile(tile, x, y, tx, ty)
   local T = self.T
   lg.setColor(1, 1, 1, 1)
-  if tile == "wall" then
+  if tile == "wall" or tile == "secret_door" and not self:door_at(tx, ty) then
     sprites.draw(TILES .. "wall.png", 1, x, y)
     return
   end
@@ -307,8 +414,9 @@ function Room:draw_tile(tile, x, y, tx, ty)
   local up = self.state.tiles[ty - 1] and self.state.tiles[ty - 1][tx]
   local left = self.state.tiles[ty][tx - 1]
   ui.color({ 0, 0, 0 }, 0.28)
-  if up == "wall" or up == "door" then lg.rectangle("fill", x, y, T, 5) end
-  if left == "wall" or left == "door" then lg.rectangle("fill", x, y, 3, T) end
+  local WALLISH = { wall = true, door = true, secret_door = true }
+  if WALLISH[up] then lg.rectangle("fill", x, y, T, 5) end
+  if WALLISH[left] then lg.rectangle("fill", x, y, 3, T) end
   lg.setColor(1, 1, 1, 1)
   if tile == "rock" then
     sprites.draw(TILES .. "rock.png", h % 3 + 1, x, y)
@@ -316,8 +424,12 @@ function Room:draw_tile(tile, x, y, tx, ty)
     sprites.draw(TILES .. "secret.png", h % 2 + 1, x, y)
   elseif tile == "door" then
     local d = self:door_at(tx, ty)
-    local open = d and d.target and self.state.cleared
-    sprites.draw(TILES .. "door.png", open and 2 or 1, x, y, { r = d and DOOR_ROT[d.dir] or 0 })
+    local open = self:door_open(d)
+    local sheet = d and DOOR_SHEET[d.kind] or "door.png"
+    sprites.draw(TILES .. sheet, open and 2 or 1, x, y, { r = d and DOOR_ROT[d.dir] or 0 })
+  elseif tile == "secret_door" then
+    local d = self:door_at(tx, ty)
+    sprites.draw(TILES .. "cracked_wall.png", 1, x, y, { r = d and DOOR_ROT[d.dir] or 0 })
   end
 end
 
@@ -333,6 +445,7 @@ function Room:draw()
     end
   end
 
+  self:draw_pickups()
   for _, e in ipairs(self:living()) do
     ui.color({ 0, 0, 0 }, 0.3)
     lg.ellipse("fill", math.floor(e.x), math.floor(e.y + e.r - 1), e.r * 0.9, 3)
@@ -367,21 +480,101 @@ function Room:draw()
   self:draw_hud()
 end
 
+function Room:draw_pickups()
+  local T, p = self.T, self.player
+  for _, q in ipairs(self.state.pickups) do
+    local x, y = (q.x - 1) * T, (q.y - 1) * T
+    lg.setColor(1, 1, 1, 1)
+    if q.kind == "item" then sprites.draw("assets/sprites/items/pedestal.png", 1, x, y) end
+    local bob = math.floor(math.sin(self.time * 3 + q.x) * 2 + 0.5)
+    local iy = q.kind == "item" and y - 2 + bob or y + 8 + bob
+    ui.color({ 0, 0, 0 }, 0.3)
+    if q.kind ~= "item" then lg.ellipse("fill", x + 16, y + 26, 7, 2) end
+    hud.icon(hud.icon_path(q), x + 8, iy, 1)
+    if q.price then
+      ui.text(q.price .. "g", x, y + T - 2, "small", self.run.player.gold >= q.price and "gold" or "bad", "center", T)
+    end
+  end
+end
+
+-- Name, description and price of the pickup you're standing near.
+function Room:draw_pickup_info()
+  local T, p = self.T, self.player
+  for _, q in ipairs(self.state.pickups) do
+    local qx, qy = (q.x - 0.5) * T, (q.y - 0.5) * T
+    if (qx - p.x) ^ 2 + (qy - p.y) ^ 2 < (T * 1.6) ^ 2 then
+      local lines = items.describe(q)
+      if q.price then table.insert(lines, ("%d gold, walk over it to buy"):format(q.price)) end
+      ui.tooltip(lines, self.ox + qx - P(60), self.oy + qy - T * 0.6)
+      return
+    end
+  end
+end
+
+-- Minimap: visited rooms, the doors you've seen from them, and the secret
+-- room only once you've found it.
+local MAP_COLORS = { boss = "bad", treasure = "gold", shop = "good", secret = "accent2" }
+function Room:draw_minimap()
+  local f = self.run.floor
+  if not (f and f.rooms[self.def.id]) then return end
+  local known = {}
+  for id in pairs(f.visited) do
+    local c = f.rooms[id].cell
+    known[c.key] = "visited"
+    for _, d in ipairs(f.rooms[id].doors) do
+      local nb = f.rooms[d.target]
+      local hidden = nb.cell.type == "secret" and not f.found[d.target] and not f.visited[d.target]
+      if not hidden and not known[nb.cell.key] then known[nb.cell.key] = "seen" end
+    end
+  end
+  local minx, maxx, miny, maxy
+  for k in pairs(known) do
+    local c = f.cells[k]
+    minx, maxx = math.min(minx or c.x, c.x), math.max(maxx or c.x, c.x)
+    miny, maxy = math.min(miny or c.y, c.y), math.max(maxy or c.y, c.y)
+  end
+  local CW, CH, GAP = 8, 6, 2
+  local area_x, area_w = self.ox + self.def.w * self.T + 4, screen.w - (self.ox + self.def.w * self.T) - 8
+  local w = (maxx - minx + 1) * (CW + GAP) - GAP
+  local x0 = math.floor(area_x + (area_w - w) / 2)
+  local y0 = self.oy + 14
+  ui.text("Map", area_x, self.oy, "small", "dim", "center", area_w)
+  local here = self.def.cell.key
+  for k, state in pairs(known) do
+    local c = f.cells[k]
+    local x, y = x0 + (c.x - minx) * (CW + GAP), y0 + (c.y - miny) * (CH + GAP)
+    local col = MAP_COLORS[c.type]
+    if state == "visited" then
+      ui.color(k == here and "accent" or "panel_hi")
+      lg.rectangle("fill", x, y, CW, CH)
+    end
+    ui.color(col or "trim_dim", state == "visited" and 1 or 0.7)
+    lg.rectangle("line", x + 0.5, y + 0.5, CW - 1, CH - 1)
+    if col then ui.color(col); lg.rectangle("fill", x + 3, y + 2, 2, 2) end
+  end
+  ui.text(("Floor %d"):format(self.run.depth or 1), area_x, y0 + (maxy - miny + 1) * (CH + GAP) + 2, "small", "dim", "center", area_w)
+end
+
 function Room:draw_hud()
+  self.item_areas = hud.bar(self.run, 8, self.oy + 2, 3)
+  self:draw_minimap()
   local pl = self.run.player
   local y = self.oy + self.def.h * self.T + P(6)
   local x = self.ox
   ui.bar(x, y, P(110), P(12), pl.hp, pl.max_hp, "bad", ("HP %d/%d"):format(pl.hp, pl.max_hp))
   ui.text(("Gold %d"):format(pl.gold), x + P(118), y + P(1), "med", "gold")
-  ui.text(("Deck %d"):format(#self.run.deck), x + P(175), y + P(1), "med", "text")
+  ui.text(("Deck %d"):format(#self.run.deck), x + P(160), y + P(1), "med", "text")
+  ui.text(("Keys %d"):format(pl.keys), x + P(205), y + P(1), "med", pl.keys > 0 and "gold" or "dim")
   local throws = self.state.cleared and "Throws: free" or
     (self.throws > 0 and "Throw ready: hit for the Upper Hand" or "Throw used")
-  ui.text(throws, x + P(232), y + P(1), "med", "accent2")
+  ui.text(throws, x + P(250), y + P(1), "med", "accent2")
   ui.text(self.def.name, x, y + P(14), "name", "trim", "right", self.def.w * self.T)
-  ui.text("WASD move   Arrows throw (Space: at nearest, or click)   I deck   F1 debug menu", x, y + P(16), "small", "dim")
+  ui.text("WASD move   Arrows throw   Q active   E omen   I deck   F1 debug", x, y + P(16), "small", "dim")
   if self.message and self.message_t > 0 then
     ui.text_mid(self.message, 0, self.oy + P(4), screen.w, P(14), "med", "gold")
   end
+  self:draw_pickup_info()
+  hud.tooltip(self.item_areas)
   if not self.state.cleared and self.time < self.wake then
     ui.text_mid("!", 0, self.oy + self.def.h * self.T / 2 - P(20), screen.w, P(40), "huge", "accent")
   end

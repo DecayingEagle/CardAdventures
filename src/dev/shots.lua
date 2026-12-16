@@ -42,6 +42,42 @@ setups = {
     game.enter_room("debug_spades2")
     game.start_battle({ { id = "tomb_grub" }, { id = "coffin_ace" }, { id = "lost_soul" } }, {})
   end,
+  -- Floor 1 (a generated floor; pass --seed to pick one).
+  floor = function(game)
+    local items = require("src.game.items")
+    for _, id in ipairs({ "black_lily", "ghost_candle", "night_lantern", "funeral_bell", "last_rites" }) do items.give(game.run, id) end
+    game.run.active.charge = 1
+  end,
+  floor_map = function(game)
+    setups.floor(game)
+    local f = game.run.floor
+    for id, r in pairs(f.rooms) do if r.cell.type ~= "secret" then f.visited[id] = true end end
+    for id, r in pairs(f.rooms) do if r.cell.type == "normal" and #r.doors >= 2 then game.enter_room(id) break end end
+  end,
+  treasure = function(game) setups.floor(game); setups.goto_type(game, "treasure") end,
+  shop = function(game)
+    setups.floor(game); game.run.player.gold = 25; setups.goto_type(game, "shop")
+    local room = scenes.top()
+    local q = room.state.pickups[2]
+    room.player.x, room.player.y = (q.x - 0.5) * room.T, (q.y + 0.6) * room.T
+  end,
+  secret = function(game) setups.floor(game); setups.goto_type(game, "secret") end,
+  boss_room = function(game) setups.floor(game); setups.goto_type(game, "boss"); scenes.top().wake = 99 end,
+  boss = function(game)
+    setups.boss_room(game)
+    scenes.top():begin_battle({})
+    local b = scenes.top().battle
+    b.enemies_acting = true
+    b.enemies[1].def.moves[2].run(b, b.enemies[1])
+    b.enemies_acting = false
+    for i = 1, 3 do b:toggle(b.hand[i]) end
+  end,
+  floor_cleared = function(game) setups.floor(game); game.floor_cleared() end,
+  goto_type = function(game, t)
+    for id, r in pairs(game.run.floor.rooms) do
+      if r.cell.type == t then game.run.floor.visited[id] = true; game.enter_room(id); return end
+    end
+  end,
   reward = function(game) game.enter_room("debug_single"); game.show_reward(12) end,
   debug = function(game)
     local Menu = require("src.scenes.debug_menu")

@@ -23,10 +23,35 @@ function Menu:build()
   local g, run = self.game, self.game.run
   local items = {}
   local function add(label, fn, section) table.insert(items, { label = label, fn = fn, section = section }) end
+  add("New floor 1 run", function() scenes.pop(); g.new_run() end, "Floor")
+  add("Debug hub run", function() scenes.pop(); g.new_run(nil, "debug_hub") end, "Floor")
+  if run.floor then
+    add("Reveal the map", function()
+      for id, r in pairs(run.floor.rooms) do run.floor.visited[id] = true; if r.cell.type == "secret" then run.floor.found[id] = true end end
+    end, "Floor")
+    add("+1 key", function() run.player.keys = run.player.keys + 1 end, "Floor")
+    local order = { start = 1, treasure = 2, shop = 3, secret = 4, boss = 5 }
+    local list = {}
+    for id, r in pairs(run.floor.rooms) do table.insert(list, r) end
+    table.sort(list, function(a, b2) return (order[a.cell.type] or 9) < (order[b2.cell.type] or 9) or
+      (order[a.cell.type] or 9) == (order[b2.cell.type] or 9) and a.id < b2.id end)
+    for _, r in ipairs(list) do
+      add(("Go to %s room: %s"):format(r.cell.type, r.name), function() scenes.pop(); g.enter_room(r.id) end, "Floor")
+    end
+  end
   for _, room in ipairs(registry.list("rooms")) do
-    add(("%s  (%s)"):format(room.name, room.id), function()
-      scenes.pop(); g.enter_room(room.id)
-    end, "Rooms")
+    if not room.meta.floor then
+      add(("%s  (%s)"):format(room.name, room.id), function()
+        scenes.pop(); g.enter_room(room.id)
+      end, "Debug rooms")
+    end
+  end
+  for _, it in ipairs(registry.list("items")) do
+    add(("Give %s (%s)"):format(it.name, it.kind), function()
+      local items_mod = require("src.game.items")
+      local ok = items_mod.give(run, it.id)
+      if ok and run.active and run.active.id == it.id then run.active.charge = it.charge or 1 end
+    end, "Items")
   end
   for _, e in ipairs(registry.list("enemies")) do
     add(("Fight %s  (%d hp)"):format(e.name, e.hp), function()
