@@ -3,6 +3,7 @@ local registry = require("src.core.registry")
 local cards = require("src.game.cards")
 local screen = require("src.core.screen")
 local util = require("src.core.util")
+local sprites = require("src.ui.sprites")
 
 local ui = {}
 local lg = love.graphics
@@ -123,40 +124,75 @@ function ui.edition_color(card)
   return ed.color or ui.colors.accent2
 end
 
--- Draws a card with its top-left at x, y. opts: selected, hover, dim.
+local SUIT_INDEX = { spades = 1, hearts = 2, clubs = 3, diamonds = 4 }
+local CARD = "assets/sprites/cards/"
+
+-- Draws a pixel-art card with its top-left at x, y (grid units).
+-- opts: selected, hover, dim.
 function ui.card(card, x, y, opts)
   opts = opts or {}
-  x, y = math.floor(x), math.floor(y)
+  x, y = math.floor(x + 0.5), math.floor(y + 0.5)
   local w, h = ui.card_w, ui.card_h
-  ui.color({ 0, 0, 0 }, 0.35)
+  local a = opts.dim and 0.45 or 1
+  ui.color({ 0, 0, 0 }, 0.3 * a)
   lg.rectangle("fill", x + 2, y + 3, w, h, 3, 3)
-  ui.color("card", opts.dim and 0.5 or 1)
-  lg.rectangle("fill", x, y, w, h, 3, 3)
+  lg.setColor(1, 1, 1, a)
+  sprites.draw(CARD .. "face.png", 1, x, y)
   local ec = ui.edition_color(card)
   if ec then
-    ui.color(ec, 0.35)
-    lg.rectangle("fill", x + 2, y + 2, w - 4, h - 4, 2, 2)
-    ui.color(ec)
-    lg.rectangle("line", x + 1.5, y + 1.5, w - 3, h - 3, 2, 2)
+    ui.color(ec, 0.28 * a)
+    lg.rectangle("fill", x + 5, y + 5, w - 10, h - 10)
+    ui.color(ec, a)
+    lg.rectangle("fill", x + 2, y + 2, w - 4, 2)
+    lg.rectangle("fill", x + 2, y + h - 4, w - 4, 2)
+    lg.rectangle("fill", x + 2, y + 2, 2, h - 4)
+    lg.rectangle("fill", x + w - 4, y + 2, 2, h - 4)
   end
-  local col = cards.is_red(card) and "red_suit" or "black_suit"
-  local P = screen.px
-  ui.text(cards.rank_label(card.rank), x + P(4), y + P(2), "med", col)
-  ui.color(col)
-  ui.suit(card.suit, x + P(9), y + P(21), P(8))
-  ui.suit(card.suit, x + w / 2 + P(4), y + h / 2 + P(6), P(20))
+  local col = cards.is_red(card) and ui.colors.red_suit or ui.colors.black_suit
+  local si = SUIT_INDEX[card.suit] or 1
+  ui.color(col, a)
+  sprites.draw(CARD .. "ranks.png", card.rank - 1, x + 5, y + 6, { scale = 2 })
+  sprites.draw(CARD .. "suits_small.png", si, x + 6, y + 19)
+  sprites.draw(CARD .. "suits_small.png", si, x + w - 11, y + h - 11)
+  if card.rank >= 11 and card.rank <= 13 then
+    sprites.draw(CARD .. "crown.png", 1, x + 17, y + 22, { scale = 2 })
+  end
+  sprites.draw(CARD .. "suits_big.png", si, x + 11, y + 33, { scale = 2 })
   if opts.selected or opts.hover then
     ui.color(opts.selected and "accent" or "accent2")
-    lg.rectangle("line", x - 1.5, y - 1.5, w + 3, h + 3, 4, 4)
-    if opts.selected then lg.rectangle("line", x - 2.5, y - 2.5, w + 5, h + 5, 4, 4) end
+    lg.rectangle("fill", x - 2, y - 2, w + 4, 2)
+    lg.rectangle("fill", x - 2, y + h, w + 4, 2)
+    lg.rectangle("fill", x - 2, y, 2, h)
+    lg.rectangle("fill", x + w, y, 2, h)
   end
+  lg.setColor(1, 1, 1, 1)
 end
 
--- Placeholder enemy sprite until real pixel art exists.
+-- Card back (for draw piles).
+function ui.card_back(x, y)
+  ui.color({ 0, 0, 0 }, 0.3)
+  lg.rectangle("fill", math.floor(x) + 2, math.floor(y) + 3, ui.card_w, ui.card_h, 3, 3)
+  lg.setColor(1, 1, 1, 1)
+  sprites.draw(CARD .. "back.png", 1, x, y)
+end
+
+-- Enemy sprite (animated) with its feet at (cx, bottom); falls back to a
+-- simple token if the enemy has no sprite. scale 1 in rooms, 2 in battle.
+function ui.enemy(def, cx, bottom, scale, t, flash)
+  scale = scale or 1
+  if def.sprite and sprites.get(def.sprite) then
+    local fw, fh = sprites.size(def.sprite)
+    local frame = math.floor((t or 0) * 6) + 1
+    sprites.draw_flash(def.sprite, frame, cx - fw * scale / 2, bottom - fh * scale, { scale = scale }, flash)
+  else
+    ui.enemy_token(def, cx, bottom - 12 * scale, 10 * scale, flash)
+  end
+  lg.setColor(1, 1, 1, 1)
+end
+
+-- Placeholder token for enemies without a sprite (e.g. from mods).
 function ui.enemy_token(def, x, y, r, flash)
   x, y = math.floor(x), math.floor(y)
-  ui.color({ 0, 0, 0 }, 0.3)
-  lg.ellipse("fill", x, y + r, r * 0.9, r * 0.3)
   if flash and flash > 0 then ui.color({ 1, 1, 1 }) else ui.color(def.color or ui.colors.accent) end
   lg.rectangle("fill", x - r * 0.75, y - r, r * 1.5, r * 2, 2, 2)
   ui.color("black_suit")

@@ -30,7 +30,7 @@ how the base game defines everything.
 | Function | What it does |
 |----------|--------------|
 | `api.add_edition{...}` | Card edition. `on_score(ctx, card)` runs for each scoring card. `consumed = true` removes the card after playing (not vs bosses). |
-| `api.add_enemy{...}` | Enemy: `hp`, `speed`, `movement`, `color`, `glyph`, and `moves` (cycled in order: `attack` with `amount`/`times`, `block`, `buff`). |
+| `api.add_enemy{...}` | Enemy: `hp`, `speed`, `movement`, `sprite` (PNG path, 24x24 frames left to right, animated), `color`, and `moves` (cycled in order: `attack` with `amount`/`times`, `block`, `buff`). |
 | `api.add_hand{...}` | Poker hand: `priority` (higher is checked first), `mult`, `match(cards, helpers)` returning the scoring cards or nil. |
 | `api.add_movement(id, fn)` | Room movement pattern: `fn(enemy, dt, ctx)`; use `ctx.move(enemy, dx, dy)` and `ctx.player`. |
 | `api.add_room{...}` / `api.add_rooms_from("rooms")` | Rooms (see Rooms.md). |

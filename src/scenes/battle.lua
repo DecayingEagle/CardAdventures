@@ -22,6 +22,12 @@ function Scene.new(game, foes, opts, on_done)
   self.hand_pos = {} -- uid -> animated {x, y}
   self.end_timer = nil
   self.banner_t = self.battle.opening and 1.6 or 0
+  self.t = 0
+  self.popups = {}   -- floating damage / heal numbers
+  self.fliers = {}   -- played cards flying at the enemy
+  self.shake = 0
+  self.seen_hp = { player = self.battle.player.hp }
+  for i, e in ipairs(self.battle.enemies) do self.seen_hp[i] = e.hp end
   return self
 end
 
@@ -35,6 +41,9 @@ function Scene:enemy_rect(i)
   local x = (screen.w - total) / 2 + (i - 1) * (w + gap)
   return x, P(40), w, P(120)
 end
+
+-- Where the draw pile sits (new cards slide in from here).
+local PILE_X, PILE_Y = 8, 262
 
 function Scene:card_target(i)
   local n = #self.battle.hand
@@ -58,16 +67,67 @@ function Scene:update(dt)
   for i, c in ipairs(self.battle.hand) do
     local tx, ty = self:card_target(i)
     local p = self.hand_pos[c.uid]
-    if not p then p = { x = tx, y = screen.h + P(20) }; self.hand_pos[c.uid] = p end
+    if not p then p = { x = P(PILE_X), y = P(PILE_Y) }; self.hand_pos[c.uid] = p end
     local k = math.min(1, dt * 14)
     p.x, p.y = util.lerp(p.x, tx, k), util.lerp(p.y, ty, k)
   end
-  for _, e in ipairs(self.battle.enemies) do e.flash = math.max(0, e.flash - dt) end
+  self.t = self.t + dt
+  for _, e in ipairs(self.battle.enemies) do
+    e.flash = math.max(0, e.flash - dt)
+    e.acting = math.max(0, (e.acting or 0) - dt)
+  end
+  self:watch_hp()
+  for i = #self.popups, 1, -1 do
+    local q = self.popups[i]
+    q.t = q.t + dt
+    if q.t > 0.9 then table.remove(self.popups, i) end
+  end
+  for i = #self.fliers, 1, -1 do
+    local f = self.fliers[i]
+    f.t = f.t + dt * 4
+    if f.t >= 1 then table.remove(self.fliers, i) end
+  end
+  self.shake = math.max(0, self.shake - dt)
   self.banner_t = math.max(0, self.banner_t - dt)
   if self.battle.state ~= "player" then
     self.end_timer = (self.end_timer or 1.0) - dt
     if self.end_timer <= 0 then self:finish(self.battle.state) end
   end
+end
+
+-- Spawns floating numbers whenever someone's HP changes.
+function Scene:watch_hp()
+  local b = self.battle
+  local function pop(old, new, x, y)
+    if new ~= old then
+      table.insert(self.popups, { x = x, y = y, t = 0, text = (new > old and "+" or "") .. (new - old),
+        color = new > old and "good" or "bad" })
+    end
+  end
+  for i, e in ipairs(b.enemies) do
+    local x, y, w = self:enemy_rect(i)
+    pop(self.seen_hp[i], e.hp, x + w / 2, y + P(30))
+    self.seen_hp[i] = e.hp
+  end
+  if b.player.hp < self.seen_hp.player then self.shake = 0.25 end
+  pop(self.seen_hp.player, b.player.hp, P(78), P(26))
+  self.seen_hp.player = b.player.hp
+end
+
+-- Plays the selected cards, sending them flying at the target first.
+function Scene:play()
+  local b = self.battle
+  local sel = b:selected_cards()
+  if #sel == 0 or b.state ~= "player" then return end
+  b:fix_target()
+  local tx, ty, tw = self:enemy_rect(b.target)
+  for _, c in ipairs(sel) do
+    local p = self.hand_pos[c.uid]
+    if p then
+      table.insert(self.fliers, { card = c, x0 = p.x, y0 = p.y, x1 = tx + tw / 2 - ui.card_w / 2, y1 = ty + P(20), t = 0 })
+    end
+  end
+  b:play()
 end
 
 function Scene:finish(result)
@@ -99,7 +159,7 @@ function Scene:mousepressed(x, y, button)
     local v = View.new(self.game.run, self.battle)
     v.is_deck_view = true
     scenes.push(v)
-  elseif util.point_in_rect(mx, my, btn("play")) then self.battle:play()
+  elseif util.point_in_rect(mx, my, btn("play")) then self:play()
   elseif util.point_in_rect(mx, my, btn("discard")) then self.battle:discard() end
 end
 
@@ -109,7 +169,7 @@ function Scene:action(name)
   local n = tonumber(name:match("^select_(%d+)$"))
   if n then
     if b.hand[n] then b:toggle(b.hand[n]) end
-  elseif name == "confirm" or name == "throw" then b:play()
+  elseif name == "confirm" or name == "throw" then self:play()
   elseif name == "discard" then b:discard()
   elseif name == "next_target" then
     for step = 1, #b.enemies do
@@ -138,6 +198,10 @@ function Scene:draw()
   local b = self.battle
   ui.color("bg", 0.94)
   lg.rectangle("fill", 0, 0, screen.w, screen.h)
+  lg.push()
+  if self.shake > 0 then
+    lg.translate(math.floor(math.sin(self.t * 70) * P(3) + 0.5), math.floor(math.cos(self.t * 55) * P(2) + 0.5))
+  end
 
   -- Top bar.
   local pl = b.player
@@ -157,7 +221,11 @@ function Scene:draw()
     if alive then
       local it, col = intent_text(e.intent, e)
       ui.text(it, x, y + P(4), "med", col, "center", w)
-      ui.enemy_token(e.def, x + w / 2, y + P(48), P(20), e.flash)
+      local shake = e.flash > 0 and math.sin(self.t * 80) * P(2) or 0
+      local lunge = e.acting > 0 and math.sin(e.acting / 0.4 * math.pi) * P(10) or 0
+      ui.color({ 0, 0, 0 }, 0.3)
+      lg.ellipse("fill", math.floor(x + w / 2), y + P(70), P(18), P(4))
+      ui.enemy(e.def, x + w / 2 + shake, y + P(72) + lunge, 2, self.t + i * 0.37, e.flash)
       ui.text(e.name, x, y + P(76), "body", "text", "center", w)
       ui.bar(x + P(8), y + P(92), w - P(16), P(10), e.hp, e.max_hp, "bad", ("%d/%d"):format(e.hp, e.max_hp))
       local status = {}
@@ -230,6 +298,21 @@ function Scene:draw()
     local p = self.hand_pos[hover.uid]
     ui.tooltip(lines, p.x, p.y - P(4))
   end
+
+  -- Draw pile (new cards slide in from here).
+  if #b.draw_pile > 0 then
+    for k = math.min(3, #b.draw_pile), 1, -1 do ui.card_back(P(PILE_X) - k + 1, P(PILE_Y) - k + 1) end
+  end
+  for _, f in ipairs(self.fliers) do
+    local t = f.t * f.t
+    ui.card(f.card, util.lerp(f.x0, f.x1, t), util.lerp(f.y0, f.y1, t) - math.sin(f.t * math.pi) * P(30))
+  end
+  for _, q in ipairs(self.popups) do
+    local a = 1 - math.max(0, q.t - 0.5) / 0.4
+    ui.text(q.text, q.x - P(40), q.y - q.t * P(26), "big", q.color, "center", P(80))
+    lg.setColor(1, 1, 1, a)
+  end
+  lg.pop()
 
   ui.text("1-0 select   Enter play   X discard   Tab target   I deck   F3 win   F4 leave", P(8), screen.h - P(12), "small", "dim")
 

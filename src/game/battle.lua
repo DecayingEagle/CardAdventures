@@ -226,6 +226,7 @@ function Battle:enemy_turn()
     if e.hp > 0 then
       e.block = 0
       local m = e.intent
+      e.acting = 0.4 -- for the scene's attack animation
       if m.type == "attack" then
         local times = m.times or 1
         local dmg = m.amount + e.strength

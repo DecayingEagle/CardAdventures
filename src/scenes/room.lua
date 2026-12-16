@@ -6,6 +6,7 @@ local screen = require("src.core.screen")
 local scenes = require("src.core.scenes")
 local util = require("src.core.util")
 local ui = require("src.ui.draw")
+local sprites = require("src.ui.sprites")
 local input = require("src.core.input")
 
 local P = screen.px
@@ -110,6 +111,7 @@ function Room:update(dt)
 
   -- Player movement.
   local dx, dy = input.move_vector()
+  self.player.moving = dx * dx + dy * dy > 0.01
   if math.abs(dx) > 0.1 then self.player.face = dx > 0 and 1 or -1 end
   local speed = P(110)
   self:move(self.player, dx * speed * dt, dy * speed * dt)
@@ -283,49 +285,39 @@ end
 
 -- Drawing ------------------------------------------------------------------
 
+local TILES = "assets/sprites/tiles/"
+local DOOR_ROT = { north = 0, east = math.pi / 2, south = math.pi, west = -math.pi / 2 }
+
+-- Stable per-tile pseudo-random number, so variants don't flicker.
+local function tile_hash(tx, ty)
+  return (tx * 73856093 + ty * 19349663) % 1000
+end
+
 function Room:draw_tile(tile, x, y, tx, ty)
   local T = self.T
-  local c = ui.colors
+  lg.setColor(1, 1, 1, 1)
   if tile == "wall" then
-    ui.color({ 0.22, 0.16, 0.29 })
-    lg.rectangle("fill", x, y, T, T)
-    ui.color({ 0.3, 0.22, 0.38 })
-    local h = math.floor(T / 3)
-    for r = 0, 2 do
-      local off = (r % 2) * math.floor(T / 2)
-      lg.rectangle("fill", x + 1, y + r * h + 1, T - 2, h - 2)
-      ui.color({ 0.22, 0.16, 0.29 })
-      lg.rectangle("fill", x + off, y + r * h, 1, h)
-      ui.color({ 0.3, 0.22, 0.38 })
-    end
+    sprites.draw(TILES .. "wall.png", 1, x, y)
     return
   end
-  ui.color((tx + ty) % 2 == 0 and c.floor or c.floor2)
-  lg.rectangle("fill", x, y, T, T)
-  if tile == "rock" or tile == "secret" then
-    ui.color({ 0, 0, 0 }, 0.3)
-    lg.ellipse("fill", x + T / 2, y + T * 0.8, T * 0.42, T * 0.15)
-    ui.color(tile == "secret" and { 0.55, 0.47, 0.6 } or { 0.5, 0.44, 0.55 })
-    lg.rectangle("fill", x + P(3), y + P(5), T - P(6), T - P(9), P(6), P(6))
-    ui.color({ 0.66, 0.6, 0.72 })
-    lg.rectangle("fill", x + P(7), y + P(8), P(8), P(4), P(2), P(2))
-    if tile == "secret" then
-      ui.color(c.gold)
-      lg.rectangle("fill", x + T / 2, y + P(10), P(2), P(6))
-      lg.rectangle("fill", x + T / 2 - P(2), y + P(15), P(2), P(5))
-      lg.rectangle("fill", x + T / 2 + P(2), y + P(19), P(2), P(3))
-    end
+  local h = tile_hash(tx, ty)
+  local variant = h < 60 and 3 or h < 120 and 4 or (h % 2) + 1
+  sprites.draw(TILES .. "floor.png", variant, x, y)
+  -- Soft shadow under walls gives the room some depth.
+  local up = self.state.tiles[ty - 1] and self.state.tiles[ty - 1][tx]
+  local left = self.state.tiles[ty][tx - 1]
+  ui.color({ 0, 0, 0 }, 0.28)
+  if up == "wall" or up == "door" then lg.rectangle("fill", x, y, T, 5) end
+  if left == "wall" or left == "door" then lg.rectangle("fill", x, y, 3, T) end
+  lg.setColor(1, 1, 1, 1)
+  if tile == "rock" then
+    sprites.draw(TILES .. "rock.png", h % 3 + 1, x, y)
+  elseif tile == "secret" then
+    sprites.draw(TILES .. "secret.png", h % 2 + 1, x, y)
   elseif tile == "door" then
     local d = self:door_at(tx, ty)
     local open = d and d.target and self.state.cleared
-    ui.color({ 0.22, 0.16, 0.29 })
-    lg.rectangle("fill", x, y, T, T)
-    ui.color(open and { 0.08, 0.05, 0.1 } or { 0.45, 0.3, 0.4 })
-    lg.rectangle("fill", x + P(4), y + P(4), T - P(8), T - P(8), P(3), P(3))
-    if not open then
-      ui.color(c.accent)
-      for i = 1, 3 do lg.rectangle("fill", x + i * T / 4 - 1, y + P(4), P(2), T - P(8)) end
-    end
+    sprites.draw(TILES .. "door.png", open and 2 or 1, x, y, { r = d and DOOR_ROT[d.dir] or 0 })
   end
 end
 
@@ -342,41 +334,29 @@ function Room:draw()
   end
 
   for _, e in ipairs(self:living()) do
-    local bob = math.sin((e.t or 0) * 8) * P(1)
-    ui.enemy_token(e.def, e.x, e.y + bob - P(2), e.r, e.flash)
+    ui.color({ 0, 0, 0 }, 0.3)
+    lg.ellipse("fill", math.floor(e.x), math.floor(e.y + e.r - 1), e.r * 0.9, 3)
+    ui.enemy(e.def, e.x, e.y + e.r + 1, 1, e.t, e.flash)
     if e.hp < e.def.hp then
-      ui.bar(e.x - e.r, e.y - e.r - P(8), e.r * 2, P(4), e.hp, e.def.hp, "bad")
+      ui.bar(e.x - e.r, e.y - e.r - 18, e.r * 2, 3, e.hp, e.def.hp, "bad")
     end
     if self.game.debug.hitboxes then
       ui.color("good"); lg.circle("line", e.x, e.y, e.r)
     end
   end
 
-  -- Player placeholder: a little figure with pink hair.
+  -- Player: idle and walk animations, mirrored when facing left.
   local p = self.player
-  local px, py = math.floor(p.x), math.floor(p.y)
   ui.color({ 0, 0, 0 }, 0.3)
-  lg.ellipse("fill", px, py + p.r, p.r, p.r * 0.35)
-  ui.color("accent2")
-  lg.rectangle("fill", px - p.r * 0.7, py - p.r * 0.2, p.r * 1.4, p.r * 1.2, P(2), P(2))
-  ui.color({ 1, 0.87, 0.8 })
-  lg.rectangle("fill", px - p.r * 0.6, py - p.r * 1.3, p.r * 1.2, p.r * 1.1, P(3), P(3))
-  ui.color("accent")
-  lg.rectangle("fill", px - p.r * 0.7, py - p.r * 1.45, p.r * 1.4, p.r * 0.5, P(2), P(2))
-  lg.rectangle("fill", px - p.r * 0.75 * p.face, py - p.r * 1.3, P(3), p.r * 1.1)
-  ui.color("black_suit")
-  lg.rectangle("fill", px + p.r * 0.25 * p.face - P(1), py - p.r * 0.85, P(2), P(3))
+  lg.ellipse("fill", math.floor(p.x), math.floor(p.y + p.r - 1), p.r * 0.9, 3)
+  lg.setColor(1, 1, 1, 1)
+  local frame = p.moving and (math.floor(self.time * 8) % 4 + 5) or (math.floor(self.time * 3) % 4 + 1)
+  sprites.draw("assets/sprites/player.png", frame, p.x - 12, p.y + p.r - 22, { flip = p.face < 0 })
   if self.game.debug.hitboxes then ui.color("good"); lg.circle("line", p.x, p.y, p.r) end
 
+  lg.setColor(1, 1, 1, 1)
   for _, q in ipairs(self.projectiles) do
-    lg.push()
-    lg.translate(q.x, q.y)
-    lg.rotate(math.floor(q.spin) * math.pi / 4)
-    ui.color("card")
-    lg.rectangle("fill", -P(4), -P(6), P(8), P(12), P(1), P(1))
-    ui.color("red_suit")
-    lg.rectangle("fill", -P(1), -P(2), P(3), P(4))
-    lg.pop()
+    sprites.draw("assets/sprites/cards/thrown.png", math.floor(q.spin) % 4 + 1, q.x - 6, q.y - 7)
   end
   for _, q in ipairs(self.particles) do
     ui.color(q.color or ui.colors.text, q.life / 0.4)
