@@ -36,7 +36,7 @@ function View:layout()
   for _, c in ipairs(self.run.deck) do table.insert(rows[suit_row[c.suit]], c) end
   self.slots = {}
   local cw, ch = ui.card_w * CARD_SCALE, ui.card_h * CARD_SCALE
-  local left, width = P(40), P(560)
+  local left, width = P(112), P(474)
   for r, row in ipairs(rows) do
     table.sort(row, function(a, b) return a.rank < b.rank end)
     local step = math.floor(math.min(cw + P(4), (width - cw) / math.max(1, #row - 1)))
@@ -45,6 +45,52 @@ function View:layout()
     end
   end
   self.cw, self.ch = cw, ch
+  self.rows_y = function(r) return P(52) + (r - 1) * (ch + P(1)) end
+  -- Counts per rank and per suit: total in the deck, and (in battle) how
+  -- many are still in the draw pile.
+  self.rank_count, self.suit_count = {}, {}
+  for _, c in ipairs(self.run.deck) do
+    local left = (not self.battle or self.where[c.uid] == "draw") and 1 or 0
+    for key, tbl in pairs({ [c.rank] = self.rank_count, [c.suit] = self.suit_count }) do
+      tbl[key] = tbl[key] or { total = 0, left = 0 }
+      tbl[key].total = tbl[key].total + 1
+      tbl[key].left = tbl[key].left + left
+    end
+  end
+end
+
+local SUIT_INDEX = { spades = 1, hearts = 2, clubs = 3, diamonds = 4 }
+
+-- "3/4" in battle (left to draw / in deck), just "4" outside battle.
+function View:count_text(n)
+  if not n then return "0", "dim" end
+  if self.battle then return ("%d/%d"):format(n.left, n.total), n.left == 0 and "dim" or "text" end
+  return tostring(n.total), "text"
+end
+
+function View:draw_counts()
+  -- Ranks, Balatro style: one line per rank, aces at the top.
+  local x, y, w = P(6), P(52), P(96)
+  local h = 4 * (self.ch + P(1)) - P(1)
+  ui.panel(x, y, w, h, { fill = "panel", pips = false })
+  ui.text(self.battle and "Left to draw" or "In deck", x, y + P(4), "small", "dim", "center", w)
+  local lh = (h - P(20)) / 13
+  for i = 0, 12 do
+    local rank = 14 - i
+    local ly = y + P(17) + i * lh
+    local txt, col = self:count_text(self.rank_count[rank])
+    ui.text(cards.rank_label(rank) == "10" and "10" or cards.rank_label(rank), x + P(10), ly, "body", "trim")
+    ui.text(txt, x, ly, "body", col, "right", w - P(10))
+  end
+  -- Suits: a count at the end of each row.
+  for r, suit in ipairs(cards.suits) do
+    local ry = self.rows_y(r) + self.ch / 2 - P(8)
+    local txt, col = self:count_text(self.suit_count[suit])
+    ui.color(cards.is_red({ suit = suit }) and "red_suit" or "trim")
+    require("src.ui.sprites").draw("assets/sprites/cards/suits_big.png", SUIT_INDEX[suit], P(598), ry - P(4))
+    ui.text(txt, P(588), ry + P(10), "body", col, "center", P(34))
+  end
+  lg.setColor(1, 1, 1, 1)
 end
 
 function View:hovered()
@@ -65,11 +111,11 @@ function View:mousepressed(_, _, button)
 end
 
 function View:draw()
-  ui.color("bg", 0.92)
-  lg.rectangle("fill", 0, 0, screen.w, screen.h)
+  ui.felt(screen.w, screen.h)
   local counts = { hand = 0, draw = 0, used = 0 }
   for _, w in pairs(self.where) do counts[w] = counts[w] + 1 end
   ui.text(("Your deck  (%d cards)"):format(#self.run.deck), P(40), P(8), "big", "accent")
+  self:draw_counts()
   if self.battle then
     ui.text(("In hand %d     Draw pile %d     Used %d"):format(counts.hand, counts.draw, counts.used),
       P(40), P(30), "med", "text")
