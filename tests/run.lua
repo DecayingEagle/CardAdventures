@@ -137,6 +137,22 @@ test("smoke: enemy reaches player, battle, win, reward, back in room", function(
   game.new_run()
 end)
 
+test("screen fills odd window sizes and follows resizes", function()
+  local screen = require("src.core.screen")
+  screen.resize(1280, 720); eq(screen.scale, 2)
+  screen.resize(1279, 719); assert(screen.scale > 1.9, "1279x719 should not drop to 1x")
+  screen.resize(2560, 1440); eq(screen.scale, 4)
+  screen.resize(1920, 1080); eq(screen.scale, 3)
+  screen.resize(2556, 1392); assert(screen.scale > 3.8, "tiled 1440p window should fill, got " .. screen.scale)
+  eq(screen.ox, math.floor((2556 - 640 * screen.scale) / 2))
+  -- A size change without a resize event is picked up on the next frame.
+  love.window.setMode(1000, 600, { resizable = true })
+  screen.check_size()
+  eq(screen.win_w, love.graphics.getWidth())
+  love.window.setMode(1280, 720, { resizable = true })
+  screen.check_size()
+end)
+
 return function()
   local failed = 0
   for _, t in ipairs(tests) do
