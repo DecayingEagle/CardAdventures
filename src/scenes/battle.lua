@@ -45,7 +45,8 @@ function Scene:card_target(i)
   return x, y
 end
 
-local BTN = { play = { 470, 196, 76, 24 }, discard = { 552, 196, 76, 24 } }
+local BTN = { play = { 470, 196, 76, 24 }, discard = { 552, 196, 76, 24 }, deck = { 552, 224, 76, 16 },
+  sort_rank = { 470, 224, 37, 16 }, sort_suit = { 509, 224, 37, 16 } }
 local function btn(name)
   local b = BTN[name]
   return P(b[1]), P(b[2]), P(b[3]), P(b[4])
@@ -91,7 +92,14 @@ function Scene:mousepressed(x, y, button)
   for i, e in ipairs(self.battle.enemies) do
     if e.hp > 0 and util.point_in_rect(mx, my, self:enemy_rect(i)) then self.battle.target = i return end
   end
-  if util.point_in_rect(mx, my, btn("play")) then self.battle:play()
+  if util.point_in_rect(mx, my, btn("sort_rank")) then self.battle:set_sort("rank")
+  elseif util.point_in_rect(mx, my, btn("sort_suit")) then self.battle:set_sort("suit")
+  elseif util.point_in_rect(mx, my, btn("deck")) then
+    local View = require("src.scenes.deck_view")
+    local v = View.new(self.game.run, self.battle)
+    v.is_deck_view = true
+    scenes.push(v)
+  elseif util.point_in_rect(mx, my, btn("play")) then self.battle:play()
   elseif util.point_in_rect(mx, my, btn("discard")) then self.battle:discard() end
 end
 
@@ -188,7 +196,20 @@ function Scene:draw()
   ui.button("Play", px, py, pw, ph, can and #sel > 0)
   local bx, by, bw, bh = btn("discard")
   ui.button(("Discard %d"):format(b.discards_left), bx, by, bw, bh, can and #sel > 0 and b.discards_left > 0)
-  ui.text(("Draw %d   Discard pile %d"):format(#b.draw_pile, #b.discard_pile), P(470), P(226), "small", "dim")
+  ui.text(("Draw pile %d   Used %d"):format(#b.draw_pile, #b.discard_pile), P(470), P(184), "small", "dim")
+  local suit_mode = self.game.run.sort_mode == "suit"
+  ui.text("Sort", P(436), P(227), "small", "dim")
+  for _, opt in ipairs({ { "sort_rank", "Rank", not suit_mode }, { "sort_suit", "Suit", suit_mode } }) do
+    local x, y, w, h = btn(opt[1])
+    if opt[3] then
+      ui.panel(x, y, w, h, "accent2")
+      ui.text_mid(opt[2], x, y, w, h, "med", "bg")
+    else
+      ui.button(opt[2], x, y, w, h, true)
+    end
+  end
+  local dx, dy, dw, dh = btn("deck")
+  ui.button("Deck (I)", dx, dy, dw, dh, true)
 
   -- Hand.
   local hover = self:hovered_card()
@@ -210,7 +231,7 @@ function Scene:draw()
     ui.tooltip(lines, p.x, p.y - P(4))
   end
 
-  ui.text("1-0 select   Enter play   X discard   Tab target   F3 win   F4 leave", P(8), screen.h - P(12), "small", "dim")
+  ui.text("1-0 select   Enter play   X discard   Tab target   I deck   F3 win   F4 leave", P(8), screen.h - P(12), "small", "dim")
 
   if self.banner_t > 0 and b.state == "player" then
     local a = math.min(1, self.banner_t / 0.4)

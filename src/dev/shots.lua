@@ -6,7 +6,8 @@ local scenes = require("src.core.scenes")
 local shots = {}
 local state = {}
 
-local setups = {
+local setups
+setups = {
   hub = function(game) end,
   room = function(game) game.enter_room("debug_group") end,
   secrets = function(game) game.enter_room("debug_secrets") end,
@@ -23,6 +24,13 @@ local setups = {
   upper_hand = function(game)
     game.enter_room("debug_group")
     game.start_battle({ { id = "loose_card" }, { id = "paper_cut" } }, { upper_hand = true })
+  end,
+  deck = function(game)
+    setups.battle(game)
+    local b = scenes.top().battle
+    b:play()
+    local View = require("src.scenes.deck_view")
+    scenes.push(View.new(game.run, b))
   end,
   reward = function(game) game.enter_room("debug_single"); game.show_reward(12) end,
   debug = function(game)

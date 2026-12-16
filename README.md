@@ -19,7 +19,8 @@ love . --test     # run the tests
 | Where  | Keyboard / mouse                         | Controller          |
 |--------|------------------------------------------|---------------------|
 | Rooms  | WASD move, arrow keys throw (Space throws at the nearest enemy, or click to aim) | Left stick move, right stick throw |
-| Battle | Click or 1-8 select cards, Enter play, X discard, Tab / click target | A play, Y discard, RB target |
+| Battle | Click or 1-0 select cards, Enter play, X discard, Tab / click target, Rank / Suit buttons sort | A play, Y discard, RB target |
+| Anywhere | I opens your deck (in battle: what's in hand, still to draw, used) | Start |
 | Menus  | Click, or arrows / W S + Enter, Esc back | D-pad, A, B         |
 | Debug  | F1 menu, F3 win battle, F4 leave battle, F5 reload mods | Back = menu |
 |        | F11 fullscreen                           |                     |

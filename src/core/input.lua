@@ -9,7 +9,7 @@ input.keys = {
   left = { "a" }, right = { "d" }, up = { "w" }, down = { "s" },
   throw_left = { "left" }, throw_right = { "right" }, throw_up = { "up" }, throw_down = { "down" },
   confirm = { "return", "kpenter" }, throw = { "space" }, cancel = { "escape" },
-  discard = { "x" }, next_target = { "tab" },
+  discard = { "x" }, next_target = { "tab" }, deck = { "i" },
   debug_menu = { "f1" }, debug_win = { "f3" }, debug_leave = { "f4" }, reload = { "f5" },
   fullscreen = { "f11" }, restart = { "r" }, skip = { "s" },
   select_1 = { "1" }, select_2 = { "2" }, select_3 = { "3" }, select_4 = { "4" },
@@ -22,7 +22,7 @@ input.keys = {
 input.buttons = {
   confirm = { "a" }, cancel = { "b" }, throw = { "x" }, discard = { "y" },
   next_target = { "rightshoulder" }, left = { "dpleft" }, right = { "dpright" },
-  up = { "dpup" }, down = { "dpdown" }, debug_menu = { "back" },
+  up = { "dpup" }, down = { "dpdown" }, debug_menu = { "back" }, deck = { "start" },
 }
 
 local function build_lookup(map)

@@ -191,6 +191,46 @@ test("a hit with the opening throw starts the battle with the upper hand", funct
   game.new_run()
 end)
 
+test("draw pile reshuffles used cards when it runs out", function()
+  local run = Run.new(31)
+  local b = Battle.new(run, { { id = "card_shark" } })
+  b.enemies[1].hp = 100000
+  for _ = 1, 12 do
+    for i = 1, 5 do b:toggle(b.hand[i]) end
+    b:play()
+    run.player.hp = run.player.max_hp
+  end
+  assert((b.reshuffles or 0) >= 1, "should have reshuffled")
+  eq(#b.hand + #b.draw_pile + #b.discard_pile, #run.deck, "no cards lost")
+end)
+
+test("deck viewer opens in and out of battle", function()
+  local View = require("src.scenes.deck_view")
+  local run = Run.new(2)
+  local v = View.new(run)
+  eq(#v.slots, 52)
+  local b = Battle.new(run, { { id = "loose_card" } })
+  b:toggle(b.hand[1]); b:play()
+  v = View.new(run, b)
+  local n = { hand = 0, draw = 0, used = 0 }
+  for _, w in pairs(v.where) do n[w] = n[w] + 1 end
+  eq(n.hand, run.player.hand_size); eq(n.used, 1); eq(n.draw, 52 - run.player.hand_size - 1)
+  v:draw()
+end)
+
+test("hand sorts by rank or by suit", function()
+  local run = Run.new(4)
+  local b = Battle.new(run, { { id = "loose_card" } })
+  b:set_sort("suit")
+  for i = 2, #b.hand do
+    local a, c = b.hand[i - 1], b.hand[i]
+    assert(a.suit < c.suit or (a.suit == c.suit and a.rank >= c.rank), "suit order")
+  end
+  eq(run.sort_mode, "suit", "choice is remembered for the run")
+  b:set_sort("rank")
+  for i = 2, #b.hand do assert(b.hand[i - 1].rank >= b.hand[i].rank, "rank order") end
+end)
+
 return function()
   local failed = 0
   for _, t in ipairs(tests) do

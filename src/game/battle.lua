@@ -65,17 +65,29 @@ function Battle:draw_to_full()
       if #self.discard_pile == 0 then break end
       self.draw_pile = util.shuffle(self.discard_pile, self.run.rng:int_fn())
       self.discard_pile = {}
+      self.reshuffles = (self.reshuffles or 0) + 1
+      self:say(("Reshuffled %d used cards into the draw pile"):format(#self.draw_pile))
+      registry.emit("reshuffle", self)
     end
     table.insert(self.hand, table.remove(self.draw_pile))
   end
   self:sort_hand()
 end
 
+-- Sorts the hand by rank (high first) or by suit, like Balatro. The
+-- choice is kept for the rest of the run.
 function Battle:sort_hand()
+  local by_suit = self.run.sort_mode == "suit"
   table.sort(self.hand, function(a, b)
+    if by_suit and a.suit ~= b.suit then return a.suit < b.suit end
     if a.rank ~= b.rank then return a.rank > b.rank end
     return a.suit < b.suit
   end)
+end
+
+function Battle:set_sort(mode)
+  self.run.sort_mode = mode
+  self:sort_hand()
 end
 
 function Battle:toggle(card)
