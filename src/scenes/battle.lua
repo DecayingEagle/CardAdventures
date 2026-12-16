@@ -46,9 +46,14 @@ end
 local PILE_X, PILE_Y = 8, 262
 
 function Scene:card_target(i)
+  -- The hand sits right of the draw pile and overlaps when it gets wide
+  -- (e.g. the extra cards from the Upper Hand).
   local n = #self.battle.hand
+  local left, right = P(PILE_X) + ui.card_w + P(10), screen.w - P(8)
   local w = ui.card_w + P(6)
-  local x = (screen.w - n * w) / 2 + (i - 1) * w
+  if n > 1 and n * w - P(6) > right - left then w = (right - left - ui.card_w) / (n - 1) end
+  local total = (n - 1) * w + ui.card_w
+  local x = math.max(left, (screen.w - total) / 2) + (i - 1) * w
   local card = self.battle.hand[i]
   local y = P(262) - (self.battle.selected[card.uid] and P(14) or 0)
   return x, y
@@ -268,8 +273,8 @@ function Scene:draw()
   for _, opt in ipairs({ { "sort_rank", "Rank", not suit_mode }, { "sort_suit", "Suit", suit_mode } }) do
     local x, y, w, h = btn(opt[1])
     if opt[3] then
-      ui.panel(x, y, w, h, "accent2")
-      ui.text_mid(opt[2], x, y, w, h, "med", "bg")
+      ui.panel(x, y, w, h, { fill = "accent2", trim = "text", trim_alpha = 0.6, pips = false })
+      ui.text_mid(opt[2], x, y - 1, w, h, "med", "text")
     else
       ui.button(opt[2], x, y, w, h, true)
     end
