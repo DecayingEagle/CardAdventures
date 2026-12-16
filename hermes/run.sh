@@ -7,6 +7,12 @@
 #   bash hermes/run.sh 01-enemies # run (or re-run) one job
 set -euo pipefail
 cd "$(dirname "$0")"
+
+# Run inside a tmux session called "cardadv-hermes", so you can detach
+# (Ctrl-b d) and watch again later with:  tmux attach -t cardadv-hermes
+if [ -z "${TMUX:-}" ] && command -v tmux >/dev/null; then
+  exec tmux new-session -A -s cardadv-hermes "bash $(pwd)/run.sh $*; echo; read -rp 'Press Enter to close'"
+fi
 mkdir -p out
 
 if [ $# -gt 0 ]; then jobs=("jobs/$1.md"); else jobs=(jobs/*.md); fi
