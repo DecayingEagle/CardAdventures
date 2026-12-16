@@ -153,6 +153,17 @@ test("screen fills odd window sizes and follows resizes", function()
   screen.check_size()
 end)
 
+test("battle screen draws right after cards are drawn (no update in between)", function()
+  local scenes = require("src.core.scenes")
+  local game = require("src.game.game")
+  game.new_run(9, "debug_single")
+  game.start_battle({ { id = "card_shark" } }, {})
+  local top = scenes.top()
+  top:action("select_1"); top:action("confirm") -- play: refills the hand
+  scenes.draw()                                  -- draw before any update
+  game.new_run()
+end)
+
 return function()
   local failed = 0
   for _, t in ipairs(tests) do

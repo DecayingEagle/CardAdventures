@@ -191,7 +191,12 @@ function Scene:draw()
   -- Hand.
   local hover = self:hovered_card()
   for i, c in ipairs(b.hand) do
-    local p = self.hand_pos[c.uid] or { x = self:card_target(i) }
+    -- Cards drawn since the last update have no animated position yet.
+    local p = self.hand_pos[c.uid]
+    if not p then
+      local tx, ty = self:card_target(i)
+      p = { x = tx, y = ty }
+    end
     ui.card(c, p.x, p.y, { selected = b.selected[c.uid], hover = hover == c })
     ui.text(tostring(i), p.x, p.y + ui.card_h + P(2), "small", "dim", "center", ui.card_w)
   end
