@@ -7,6 +7,7 @@ local scenes = require("src.core.scenes")
 local util = require("src.core.util")
 local ui = require("src.ui.draw")
 local input = require("src.core.input")
+local cards = require("src.game.cards")
 
 local P = screen.px
 local lg = love.graphics
@@ -43,7 +44,6 @@ function Room.new(game, id, from_dir)
   self.ox = math.floor((screen.w - self.def.w * self.T) / 2)
   self.oy = P(8)
   self.time, self.wake = 0, 0.8
-  self.throws = registry.balance.throws_per_room
   self.projectiles, self.particles = {}, {}
   self.throw_cooldown = 0
   self.message, self.message_t = nil, 0
@@ -117,7 +117,7 @@ function Room:update(dt)
   -- Holding an arrow key (or the right stick) throws in that direction.
   local tx, ty = input.throw_vector()
   if tx and self.throw_cooldown <= 0 then
-    self:throw(self.player.x + tx * 100, self.player.y + ty * 100, true)
+    self:throw(self.player.x + tx * 100, self.player.y + ty * 100)
   end
 
   -- Walking into an open door leaves the room.
@@ -202,22 +202,26 @@ function Room:break_secret(tx, ty)
   registry.emit("secret_found", self, tx, ty)
 end
 
-function Room:throw(tx, ty, held)
+-- Before a room is cleared, each throw uses a random card from your deck,
+-- which then sits out the next battle. After clearing, throws are free
+-- (for breaking secret rocks).
+function Room:throw(tx, ty)
+  if self.throw_cooldown > 0 then return end
+  local card
   if not self.state.cleared then
-    if self.throws <= 0 then
-      if not held then self:say("No throws left - touch an enemy to fight") end
+    card = self.run:bench_random_card()
+    if not card then
+      self.throw_cooldown = 0.6
+      self:say("Too few cards left to throw - touch an enemy to fight")
       return
     end
-    self.throws = self.throws - 1
-  elseif self.throw_cooldown > 0 then
-    return
   end
   self.throw_cooldown = 0.35
   local dx, dy = tx - self.player.x, ty - self.player.y
   local len = math.sqrt(dx * dx + dy * dy)
   if len < 1 then return end
   local s = P(320)
-  table.insert(self.projectiles, { x = self.player.x, y = self.player.y, vx = dx / len * s, vy = dy / len * s, spin = 0 })
+  table.insert(self.projectiles, { x = self.player.x, y = self.player.y, vx = dx / len * s, vy = dy / len * s, spin = 0, card = card })
 end
 
 function Room:clear(reward)
@@ -359,8 +363,13 @@ function Room:draw()
     lg.rotate(math.floor(q.spin) * math.pi / 4)
     ui.color("card")
     lg.rectangle("fill", -P(4), -P(6), P(8), P(12), P(1), P(1))
-    ui.color("red_suit")
-    lg.rectangle("fill", -P(1), -P(2), P(3), P(4))
+    if q.card then
+      ui.color(cards.is_red(q.card) and "red_suit" or "black_suit")
+      ui.suit(q.card.suit, 0, 0, P(6))
+    else
+      ui.color("red_suit")
+      lg.rectangle("fill", -P(1), -P(2), P(3), P(4))
+    end
     lg.pop()
   end
   for _, q in ipairs(self.particles) do
@@ -378,9 +387,11 @@ function Room:draw_hud()
   ui.bar(x, y, P(110), P(12), pl.hp, pl.max_hp, "bad", ("HP %d/%d"):format(pl.hp, pl.max_hp))
   ui.text(("Gold %d"):format(pl.gold), x + P(118), y + P(1), "med", "gold")
   ui.text(("Deck %d"):format(#self.run.deck), x + P(175), y + P(1), "med", "text")
-  local throws = self.state.cleared and "Throws: free" or ("Throws: %d"):format(self.throws)
+  local benched = self.run:benched_count()
+  local throws = self.state.cleared and "Throws: free" or
+    (benched > 0 and ("Thrown: %d (sit out next fight)"):format(benched) or "Throwing uses a card")
   ui.text(throws, x + P(232), y + P(1), "med", "accent2")
-  ui.text(self.def.name, x, y + P(1), "med", "dim", "right", self.def.w * self.T)
+  ui.text(self.def.name, x, y + P(16), "small", "dim", "right", self.def.w * self.T)
   ui.text("WASD move   Arrows throw (Space: at nearest, or click)   F1 debug menu", x, y + P(16), "small", "dim")
   if self.message and self.message_t > 0 then
     ui.text_mid(self.message, 0, self.oy + P(4), screen.w, P(14), "med", "gold")

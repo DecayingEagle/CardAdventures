@@ -24,7 +24,13 @@ function Battle.new(run, foes, opts)
       move_i = 1, flash = 0,
     })
   end
-  self.draw_pile = util.shuffle(util.copy(run.deck), run.rng:int_fn())
+  -- Cards thrown before this fight sit it out, then return to the deck.
+  local available = {}
+  for _, c in ipairs(run.deck) do
+    if not (run.benched and run.benched[c.uid]) then table.insert(available, c) end
+  end
+  run.benched = {}
+  self.draw_pile = util.shuffle(available, run.rng:int_fn())
   self.discard_pile, self.hand, self.selected = {}, {}, {}
   self.discards_left = self.player.discards
   self.target = 1

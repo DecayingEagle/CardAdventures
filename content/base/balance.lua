@@ -7,7 +7,9 @@ return {
   max_cards_per_play = 5,    -- cards you can play at once
   discards_per_battle = 3,
   throw_damage = 5,          -- the opening card throw in a room
-  throws_per_room = 1,       -- before the room is cleared
+  -- Throwing before a fight uses a card from your deck: it sits out the
+  -- next battle. You always keep at least this many cards to fight with.
+  min_cards_for_battle = 16,
   poison_turns = 3,
 
   -- Base damage per rank when a card scores (J/Q/K = 10, A = 11).

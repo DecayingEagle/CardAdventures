@@ -164,6 +164,20 @@ test("battle screen draws right after cards are drawn (no update in between)", f
   game.new_run()
 end)
 
+test("thrown cards sit out the next battle, then come back", function()
+  local run = Run.new(11)
+  local thrown = run:bench_random_card()
+  assert(thrown, "should be able to throw")
+  local b = Battle.new(run, { { id = "loose_card" } })
+  for _, c in ipairs(b.hand) do assert(c ~= thrown, "benched card was drawn") end
+  for _, c in ipairs(b.draw_pile) do assert(c ~= thrown, "benched card in draw pile") end
+  eq(run:benched_count(), 0, "bench clears once the fight starts")
+  -- Can't throw below the minimum deck size.
+  local n = 0
+  while run:bench_random_card() do n = n + 1 end
+  eq(#run.deck - n, registry.balance.min_cards_for_battle)
+end)
+
 return function()
   local failed = 0
   for _, t in ipairs(tests) do
